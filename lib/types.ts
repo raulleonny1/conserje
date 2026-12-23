@@ -2,6 +2,17 @@ export type TimeSlot = "manana" | "tarde";
 
 export type TabId = "hoy" | "rutinas" | "incidencias";
 
+export type NamingStyle = "letras" | "numeros";
+
+export type BuildingConfig = {
+  portalNaming: NamingStyle;
+  unitNaming: NamingStyle;
+  portalCount: number;
+  floorCount: number;
+  unitsPerFloor: number;
+  hasGarage: boolean;
+};
+
 export type Routine = {
   id: string;
   title: string;
@@ -21,6 +32,7 @@ export type RoutineDraft = {
 export type Incident = {
   id: string;
   text: string;
+  location: string | null;
   resolved: boolean;
   createdAt: number;
 };

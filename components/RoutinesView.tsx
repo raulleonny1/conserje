@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
-import { describeSchedule, timeSlotLabel, toDateKey } from "@/lib/dates";
+import {
+  addDays,
+  describeSchedule,
+  formatSpanishDate,
+  timeSlotLabel,
+  toDateKey,
+} from "@/lib/dates";
+import { useTodayKey } from "@/lib/useTodayKey";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { deleteRoutine, saveRoutine, subscribeRoutines } from "@/lib/tasks";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
@@ -12,6 +19,7 @@ import { ALL_DAYS, WEEKDAYS, type Routine, type TimeSlot } from "@/lib/types";
 const EMPTY_DAYS: number[] = [];
 
 export function RoutinesView({ uid }: { uid: string }) {
+  const todayKey = useTodayKey();
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [title, setTitle] = useState("");
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
@@ -61,7 +69,7 @@ export function RoutinesView({ uid }: { uid: string }) {
       return;
     }
     if (!oneTimeDate && days.length === 0) {
-      setError("Elige al menos un día, todos los días o solo hoy.");
+      setError("Elige al menos un día, todos los días o una fecha.");
       return;
     }
     setBusy(true);
@@ -196,14 +204,53 @@ export function RoutinesView({ uid }: { uid: string }) {
             aria-pressed={oneTimeDate !== null}
             onClick={() => {
               setDays(EMPTY_DAYS);
-              setOneTimeDate((current) => current ?? toDateKey(new Date()));
+              setOneTimeDate((current) => current ?? (todayKey || toDateKey(new Date())));
             }}
             className={`${secondaryButtonClass} w-full ${
               oneTimeDate ? "border-emerald-700 text-emerald-800 dark:border-emerald-400 dark:text-emerald-300" : ""
             }`}
           >
-            Solo hoy
+            Un día concreto
           </button>
+          {oneTimeDate ? (
+            <div className="flex flex-col gap-2 rounded-2xl border-2 border-stone-300 bg-white p-3 dark:border-stone-600 dark:bg-stone-900">
+              <label className="flex flex-col gap-2 text-base font-semibold">
+                Fecha de la tarea
+                <input
+                  type="date"
+                  value={oneTimeDate}
+                  min={oneTimeDate < (todayKey || oneTimeDate) ? oneTimeDate : todayKey || undefined}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setDays(EMPTY_DAYS);
+                    setOneTimeDate(next || null);
+                  }}
+                  className={`${inputClass} h-14`}
+                />
+              </label>
+              <p className="text-base font-medium text-stone-700 dark:text-stone-300">
+                {formatSpanishDate(oneTimeDate)}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOneTimeDate(todayKey || toDateKey(new Date()))}
+                  className={secondaryButtonClass}
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOneTimeDate(addDays(todayKey || toDateKey(new Date()), 1))
+                  }
+                  className={secondaryButtonClass}
+                >
+                  Mañana
+                </button>
+              </div>
+            </div>
+          ) : null}
         </fieldset>
         <button type="submit" disabled={busy} className={primaryButtonClass}>
           {busy ? "Guardando…" : editingId ? "Guardar cambios" : "Guardar tarea"}

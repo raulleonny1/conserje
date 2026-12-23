@@ -11,8 +11,17 @@ import {
   where,
   type DocumentData,
 } from "firebase/firestore";
+import { normalizeBuilding } from "@/lib/building";
+import { isDateKey } from "@/lib/dates";
 import { getFirebaseServices } from "@/lib/firebase";
-import type { Incident, Routine, RoutineDraft, TimeSlot, Warning } from "@/lib/types";
+import type {
+  BuildingConfig,
+  Incident,
+  Routine,
+  RoutineDraft,
+  TimeSlot,
+  Warning,
+} from "@/lib/types";
 
 function asRoutine(id: string, data: DocumentData): Routine {
   const timeSlot: TimeSlot | null =
@@ -39,6 +48,7 @@ function asIncident(id: string, data: DocumentData): Incident {
   return {
     id,
     text: typeof data.text === "string" ? data.text : "",
+    location: typeof data.location === "string" && data.location ? data.location : null,
     resolved: data.resolved === true,
     createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
   };
@@ -105,6 +115,9 @@ export async function saveRoutine(uid: string, draft: RoutineDraft, id?: string)
   const days = oneTimeDate
     ? []
     : Array.from(new Set(draft.days)).filter((day) => day >= 0 && day <= 6);
+  if (oneTimeDate && !isDateKey(oneTimeDate)) {
+    throw new Error("Elige una fecha válida.");
+  }
   if (!oneTimeDate && days.length === 0) {
     throw new Error("Elige al menos un día.");
   }
@@ -155,12 +168,13 @@ export function subscribeIncidents(
   );
 }
 
-export async function addIncident(uid: string, text: string) {
+export async function addIncident(uid: string, text: string, location: string | null) {
   const clean = text.trim();
   if (!clean) throw new Error("Escribe un aviso.");
   const { db } = getFirebaseServices();
   await addDoc(collection(db, "users", uid, "incidents"), {
     text: clean,
+    location: location?.trim() || null,
     resolved: false,
     createdAt: Date.now(),
   });
@@ -214,4 +228,28 @@ export async function addWarning(uid: string, text: string) {
 export async function deleteWarning(uid: string, id: string) {
   const { db } = getFirebaseServices();
   await deleteDoc(doc(db, "users", uid, "warnings", id));
+}
+
+export function subscribeBuilding(
+  uid: string,
+  onData: (config: BuildingConfig | null) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    doc(db, "users", uid, "settings", "building"),
+    (snap) => {
+      onData(snap.exists() ? normalizeBuilding(snap.data()) : null);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function saveBuilding(uid: string, config: BuildingConfig) {
+  const clean = normalizeBuilding(config);
+  const { db } = getFirebaseServices();
+  await setDoc(doc(db, "users", uid, "settings", "building"), {
+    ...clean,
+    updatedAt: Date.now(),
+  });
 }

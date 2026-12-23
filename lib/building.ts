@@ -1,0 +1,82 @@
+import type { BuildingConfig, NamingStyle } from "@/lib/types";
+
+export const DEFAULT_BUILDING: BuildingConfig = {
+  portalNaming: "numeros",
+  unitNaming: "letras",
+  portalCount: 1,
+  floorCount: 4,
+  unitsPerFloor: 2,
+  hasGarage: false,
+};
+
+export const BUILDING_LIMITS = {
+  portals: { min: 1, max: 20 },
+  floors: { min: 1, max: 20 },
+  units: { min: 1, max: 12 },
+} as const;
+
+export function namingLabel(index: number, style: NamingStyle): string {
+  if (style === "letras") return String.fromCharCode(65 + index);
+  return String(index + 1);
+}
+
+export function portalLabels(config: BuildingConfig): string[] {
+  return Array.from({ length: config.portalCount }, (_, index) => {
+    return `Portal ${namingLabel(index, config.portalNaming)}`;
+  });
+}
+
+export function floorLabels(config: BuildingConfig): string[] {
+  return Array.from({ length: config.floorCount }, (_, index) => `Planta ${index + 1}`);
+}
+
+export function unitLabels(config: BuildingConfig): string[] {
+  return Array.from({ length: config.unitsPerFloor }, (_, index) => {
+    return namingLabel(index, config.unitNaming);
+  });
+}
+
+export function dwellingLabel(portal: string, floor: string, unit: string): string {
+  return `${portal} · ${floor} · ${unit}`;
+}
+
+export function describeBuilding(config: BuildingConfig): string {
+  const portals = portalLabels(config);
+  const units = unitLabels(config);
+  const portalText =
+    portals.length === 1 ? portals[0] : `${portals[0]} a ${portals[portals.length - 1]}`;
+  const unitText =
+    units.length === 1 ? units[0] : `${units[0]} a ${units[units.length - 1]}`;
+  const garage = config.hasGarage ? "con garaje" : "sin garaje";
+  return `${portalText} · ${config.floorCount} plantas · viviendas ${unitText} · ${garage}`;
+}
+
+export function clampCount(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+export function normalizeBuilding(input: Partial<BuildingConfig> | null | undefined): BuildingConfig {
+  const portalNaming: NamingStyle = input?.portalNaming === "letras" ? "letras" : "numeros";
+  const unitNaming: NamingStyle = input?.unitNaming === "numeros" ? "numeros" : "letras";
+  return {
+    portalNaming,
+    unitNaming,
+    portalCount: clampCount(
+      Number(input?.portalCount ?? DEFAULT_BUILDING.portalCount),
+      BUILDING_LIMITS.portals.min,
+      BUILDING_LIMITS.portals.max,
+    ),
+    floorCount: clampCount(
+      Number(input?.floorCount ?? DEFAULT_BUILDING.floorCount),
+      BUILDING_LIMITS.floors.min,
+      BUILDING_LIMITS.floors.max,
+    ),
+    unitsPerFloor: clampCount(
+      Number(input?.unitsPerFloor ?? DEFAULT_BUILDING.unitsPerFloor),
+      BUILDING_LIMITS.units.min,
+      BUILDING_LIMITS.units.max,
+    ),
+    hasGarage: input?.hasGarage === true,
+  };
+}

@@ -12,6 +12,17 @@ export function dateFromKey(dateKey: string): Date {
   return new Date(year, month - 1, day);
 }
 
+export function isDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return toDateKey(dateFromKey(value)) === value;
+}
+
+export function addDays(dateKey: string, amount: number): string {
+  const date = dateFromKey(dateKey);
+  date.setDate(date.getDate() + amount);
+  return toDateKey(date);
+}
+
 export function formatSpanishDate(dateKey: string): string {
   const formatted = new Intl.DateTimeFormat("es-ES", {
     weekday: "long",

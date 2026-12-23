@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { LogOut } from "lucide-react";
+import { Building2, LogOut } from "lucide-react";
 import type { User } from "firebase/auth";
 import { signOut } from "firebase/auth";
 import { BottomNav } from "@/components/BottomNav";
+import { BuildingView } from "@/components/BuildingView";
 import { IncidentsView } from "@/components/IncidentsView";
 import { RoutinesView } from "@/components/RoutinesView";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -15,6 +16,7 @@ import type { TabId } from "@/lib/types";
 
 export function AppShell({ user }: { user: User }) {
   const [tab, setTab] = useState<TabId>("hoy");
+  const [buildingOpen, setBuildingOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function logout() {
@@ -42,6 +44,19 @@ export function AppShell({ user }: { user: User }) {
               </p>
             ) : null}
           </div>
+          <button
+            type="button"
+            onClick={() => setBuildingOpen(true)}
+            aria-label="Configurar condominio"
+            aria-pressed={buildingOpen}
+            className={`flex size-12 items-center justify-center rounded-2xl border-2 ${
+              buildingOpen
+                ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-950"
+                : "border-stone-400 bg-white text-stone-950 active:bg-stone-100 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50 dark:active:bg-stone-800"
+            }`}
+          >
+            <Building2 className="size-6" />
+          </button>
           <ThemeToggle />
           <button
             type="button"
@@ -59,17 +74,29 @@ export function AppShell({ user }: { user: User }) {
         ) : null}
       </header>
       <main className="flex-1 px-[max(1rem,env(safe-area-inset-left))] pb-32 pt-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))] md:pt-6">
-        <div hidden={tab !== "hoy"}>
-          <TodayView uid={user.uid} />
-        </div>
-        <div hidden={tab !== "rutinas"}>
-          <RoutinesView uid={user.uid} />
-        </div>
-        <div hidden={tab !== "incidencias"}>
-          <IncidentsView uid={user.uid} />
-        </div>
+        {buildingOpen ? (
+          <BuildingView uid={user.uid} />
+        ) : (
+          <>
+            <div hidden={tab !== "hoy"}>
+              <TodayView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />
+            </div>
+            <div hidden={tab !== "rutinas"}>
+              <RoutinesView uid={user.uid} />
+            </div>
+            <div hidden={tab !== "incidencias"}>
+              <IncidentsView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />
+            </div>
+          </>
+        )}
       </main>
-      <BottomNav tab={tab} onChange={setTab} />
+      <BottomNav
+        tab={tab}
+        onChange={(next) => {
+          setBuildingOpen(false);
+          setTab(next);
+        }}
+      />
     </div>
   );
 }

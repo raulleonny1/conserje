@@ -1,13 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
 import { WarningsPanel } from "@/components/WarningsPanel";
-import { describeSchedule, formatSpanishDate, isDueOn, timeSlotLabel } from "@/lib/dates";
+import {
+  addDays,
+  describeSchedule,
+  formatSpanishDate,
+  isDueOn,
+  timeSlotLabel,
+} from "@/lib/dates";
 import { firebaseErrorMessage } from "@/lib/errors";
-import { setTaskCompleted, subscribeCompletions, subscribeRoutines } from "@/lib/tasks";
-import type { Routine, TimeSlot } from "@/lib/types";
+import { describeBuilding } from "@/lib/building";
+import {
+  setTaskCompleted,
+  subscribeBuilding,
+  subscribeCompletions,
+  subscribeRoutines,
+} from "@/lib/tasks";
+import type { BuildingConfig, Routine, TimeSlot } from "@/lib/types";
 import { useTodayKey } from "@/lib/useTodayKey";
 
 const GROUPS: { slot: TimeSlot | null; label: string }[] = [
@@ -16,13 +28,39 @@ const GROUPS: { slot: TimeSlot | null; label: string }[] = [
   { slot: null, label: "Sin franja" },
 ];
 
-export function TodayView({ uid }: { uid: string }) {
-  const dateKey = useTodayKey();
+export function TodayView({
+  uid,
+  onConfigureBuilding,
+}: {
+  uid: string;
+  onConfigureBuilding: () => void;
+}) {
+  const todayKey = useTodayKey();
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const dateKey = selectedDate ?? todayKey;
   const [routines, setRoutines] = useState<Routine[] | null>(null);
-  const [completed, setCompleted] = useState<Set<string> | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [completedState, setCompletedState] = useState<{
+    date: string;
+    ids: Set<string>;
+  } | null>(null);
+  const [overrideState, setOverrideState] = useState<{
+    date: string;
+    values: Record<string, boolean>;
+  }>({ date: "", values: {} });
   const [error, setError] = useState<string | null>(null);
+  const [building, setBuilding] = useState<BuildingConfig | null | undefined>(undefined);
   const saving = useRef(new Set<string>());
+
+  useEffect(() => {
+    return subscribeBuilding(
+      uid,
+      (config) => setBuilding(config),
+      (caught) => {
+        setError(firebaseErrorMessage(caught));
+        setBuilding((current) => current ?? null);
+      },
+    );
+  }, [uid]);
 
   useEffect(() => {
     return subscribeRoutines(
@@ -43,25 +81,31 @@ export function TodayView({ uid }: { uid: string }) {
       uid,
       dateKey,
       (ids) => {
-        setCompleted(ids);
-        setOverrides((current) => {
+        setCompletedState({ date: dateKey, ids });
+        setOverrideState((current) => {
+          if (current.date !== dateKey) return { date: dateKey, values: {} };
           let changed = false;
-          const next = { ...current };
-          for (const [id, value] of Object.entries(current)) {
+          const next = { ...current.values };
+          for (const [id, value] of Object.entries(current.values)) {
             if (ids.has(id) === value) {
               delete next[id];
               changed = true;
             }
           }
-          return changed ? next : current;
+          return changed ? { date: dateKey, values: next } : current;
         });
       },
       (caught) => {
         setError(firebaseErrorMessage(caught));
-        setCompleted((current) => current ?? new Set());
+        setCompletedState((current) =>
+          current?.date === dateKey ? current : { date: dateKey, ids: new Set() },
+        );
       },
     );
   }, [uid, dateKey]);
+
+  const completed = completedState?.date === dateKey ? completedState.ids : null;
+  const overrides = overrideState.date === dateKey ? overrideState.values : {};
 
   function isDone(id: string) {
     if (Object.prototype.hasOwnProperty.call(overrides, id)) return overrides[id];
@@ -72,15 +116,22 @@ export function TodayView({ uid }: { uid: string }) {
     if (!dateKey || saving.current.has(task.id)) return;
     const next = !isDone(task.id);
     saving.current.add(task.id);
-    setOverrides((current) => ({ ...current, [task.id]: next }));
+    setOverrideState((current) => ({
+      date: dateKey,
+      values: {
+        ...(current.date === dateKey ? current.values : {}),
+        [task.id]: next,
+      },
+    }));
     setError(null);
     try {
       await setTaskCompleted(uid, task.id, dateKey, next);
     } catch (caught) {
-      setOverrides((current) => {
-        const copy = { ...current };
-        delete copy[task.id];
-        return copy;
+      setOverrideState((current) => {
+        if (current.date !== dateKey) return current;
+        const values = { ...current.values };
+        delete values[task.id];
+        return { date: dateKey, values };
       });
       setError(firebaseErrorMessage(caught));
     } finally {
@@ -97,11 +148,40 @@ export function TodayView({ uid }: { uid: string }) {
     <section className="flex flex-col gap-4">
       <header className="flex flex-col gap-3">
         <p className="text-sm font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
-          Hoy
+          {dateKey && todayKey && dateKey !== todayKey ? "Agenda" : "Hoy"}
         </p>
-        <h1 className="text-3xl font-bold leading-tight" aria-busy={!dateKey}>
-          {dateKey ? formatSpanishDate(dateKey) : "Cargando fecha…"}
-        </h1>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Día anterior"
+            disabled={!dateKey}
+            onClick={() => dateKey && setSelectedDate(addDays(dateKey, -1))}
+            className="flex size-12 shrink-0 items-center justify-center rounded-2xl border-2 border-stone-400 bg-white text-stone-950 disabled:opacity-40 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
+          >
+            <ChevronLeft className="size-6" />
+          </button>
+          <h1 className="min-w-0 flex-1 text-center text-2xl font-bold leading-tight md:text-3xl" aria-busy={!dateKey}>
+            {dateKey ? formatSpanishDate(dateKey) : "Cargando fecha…"}
+          </h1>
+          <button
+            type="button"
+            aria-label="Día siguiente"
+            disabled={!dateKey}
+            onClick={() => dateKey && setSelectedDate(addDays(dateKey, 1))}
+            className="flex size-12 shrink-0 items-center justify-center rounded-2xl border-2 border-stone-400 bg-white text-stone-950 disabled:opacity-40 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
+          >
+            <ChevronRight className="size-6" />
+          </button>
+        </div>
+        {dateKey && todayKey && dateKey !== todayKey ? (
+          <button
+            type="button"
+            onClick={() => setSelectedDate(todayKey)}
+            className="h-12 rounded-2xl border-2 border-emerald-700 text-base font-semibold text-emerald-800 dark:border-emerald-400 dark:text-emerald-300"
+          >
+            Volver a hoy
+          </button>
+        ) : null}
         {total > 0 ? (
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
@@ -119,7 +199,7 @@ export function TodayView({ uid }: { uid: string }) {
               aria-valuemin={0}
               aria-valuemax={total}
               aria-valuenow={doneCount}
-              aria-label="Progreso de hoy"
+              aria-label="Progreso del día"
               className="h-3 overflow-hidden rounded-full bg-stone-300 dark:bg-stone-700"
             >
               <div
@@ -130,6 +210,24 @@ export function TodayView({ uid }: { uid: string }) {
           </div>
         ) : null}
       </header>
+      {building === null ? (
+        <button
+          type="button"
+          onClick={onConfigureBuilding}
+          className="rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-4 py-4 text-left dark:border-emerald-400 dark:bg-emerald-950"
+        >
+          <span className="block text-lg font-bold text-emerald-950 dark:text-emerald-50">
+            Configura el condominio
+          </span>
+          <span className="mt-1 block text-base text-emerald-900 dark:text-emerald-100">
+            Indica portales, si se usan letras o números, y si hay garaje.
+          </span>
+        </button>
+      ) : building ? (
+        <p className="text-base font-medium text-stone-700 dark:text-stone-300">
+          {describeBuilding(building)}
+        </p>
+      ) : null}
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
         <WarningsPanel uid={uid} />
         <div className="flex flex-col gap-4">
@@ -140,7 +238,9 @@ export function TodayView({ uid }: { uid: string }) {
             </p>
           ) : total === 0 ? (
             <p className="rounded-2xl border-2 border-dashed border-stone-400 px-4 py-8 text-center text-lg text-stone-800 dark:border-stone-500 dark:text-stone-200">
-              Hoy no tienes tareas. Puedes crearlas en Mis Rutinas.
+              {dateKey && todayKey && dateKey !== todayKey
+                ? "Este día no tienes tareas. Puedes crearlas en Mis Rutinas."
+                : "Hoy no tienes tareas. Puedes crearlas en Mis Rutinas."}
             </p>
           ) : (
             GROUPS.map((group) => {
