@@ -991,7 +991,7 @@ function asGuide(id: string, data: DocumentData): Guide {
 function cleanGuideDraft(draft: GuideDraft): GuideDraft {
   const title = draft.title.replace(/\s+/g, " ").trim().slice(0, GUIDE_LIMITS.title);
   const body = draft.body.replace(/\r\n/g, "\n").trim().slice(0, GUIDE_LIMITS.body);
-  if (!title) throw new Error("Escribe un título, por ejemplo: Si se atasca el portal.");
+  if (!title) throw new Error("Escribe un título.");
   if (!body) throw new Error("Escribe qué hay que hacer.");
   return { title, body };
 }

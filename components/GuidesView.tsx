@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Search } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
-import { GUIDE_LIMITS, guideMatches, guidePreview } from "@/lib/guides";
+import { GUIDE_LIMITS, guidePreview, guideScore } from "@/lib/guides";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { deleteGuide, saveGuide, subscribeGuides } from "@/lib/tasks";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
@@ -32,10 +32,13 @@ export function GuidesView({ uid }: { uid: string }) {
     );
   }, [uid]);
 
-  const visible = useMemo(
-    () => (guides ?? []).filter((guide) => guideMatches(guide, query)),
-    [guides, query],
-  );
+  const visible = useMemo(() => {
+    const list = (guides ?? []).filter((guide) => guideScore(guide, query) > 0);
+    if (!query.trim()) return list;
+    return [...list].sort(
+      (a, b) => guideScore(b, query) - guideScore(a, query) || a.title.localeCompare(b.title, "es"),
+    );
+  }, [guides, query]);
   const openGuide = guides?.find((guide) => guide.id === openId) ?? null;
 
   function resetForm() {
@@ -112,7 +115,7 @@ export function GuidesView({ uid }: { uid: string }) {
         <header>
           <h1 className="text-3xl font-bold">{editingId ? "Editar guía" : "Nueva guía"}</h1>
           <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-            Pon un título fácil de buscar y escribe qué hay que hacer.
+            Escribe el procedimiento. Se guarda para buscarlo después.
           </p>
         </header>
         <form onSubmit={onSave} className="flex flex-col gap-4">
@@ -123,7 +126,6 @@ export function GuidesView({ uid }: { uid: string }) {
               value={title}
               maxLength={GUIDE_LIMITS.title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Si se atasca el portal"
               className={`${inputClass} h-14`}
             />
           </label>
@@ -133,7 +135,6 @@ export function GuidesView({ uid }: { uid: string }) {
               value={body}
               maxLength={GUIDE_LIMITS.body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder={"1. Quitar la llave.\n2. Revisar que no haya nada en el carril.\n3. Si sigue atascado, llamar al técnico."}
               rows={8}
               className={`${inputClass} min-h-48 py-3`}
             />
@@ -211,7 +212,7 @@ export function GuidesView({ uid }: { uid: string }) {
       <header>
         <h1 className="text-3xl font-bold">Guías</h1>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-          Busca qué hacer en un caso puntual, por ejemplo si se atasca algo.
+          Escribe lo que necesitas. El buscador mira tus procedimientos.
         </p>
       </header>
       <label className="relative block">
@@ -220,7 +221,7 @@ export function GuidesView({ uid }: { uid: string }) {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar: atasco, bomba, portal…"
+          placeholder="Escribe lo que necesitas"
           className={`${inputClass} h-14 pl-14 ${query ? "pr-14" : ""}`}
         />
         {query ? (
