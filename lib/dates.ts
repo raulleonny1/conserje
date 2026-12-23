@@ -1,0 +1,55 @@
+import { WEEKDAYS, type Routine } from "./types";
+
+export function toDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function dateFromKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+export function formatSpanishDate(dateKey: string): string {
+  const formatted = new Intl.DateTimeFormat("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(dateFromKey(dateKey));
+  return formatted.charAt(0).toLocaleUpperCase("es-ES") + formatted.slice(1);
+}
+
+export function formatShortDate(dateKey: string): string {
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "numeric",
+    month: "long",
+  }).format(dateFromKey(dateKey));
+}
+
+export function isDueOn(
+  routine: Pick<Routine, "days" | "oneTimeDate">,
+  dateKey: string,
+): boolean {
+  if (routine.oneTimeDate) return routine.oneTimeDate === dateKey;
+  return routine.days.includes(dateFromKey(dateKey).getDay());
+}
+
+export function describeSchedule(
+  routine: Pick<Routine, "days" | "oneTimeDate">,
+): string {
+  if (routine.oneTimeDate) {
+    return `Solo el ${formatShortDate(routine.oneTimeDate)}`;
+  }
+  if (routine.days.length === 7) return "Todos los días";
+  return WEEKDAYS.filter((item) => routine.days.includes(item.day))
+    .map((item) => item.label)
+    .join(" ");
+}
+
+export function timeSlotLabel(slot: Routine["timeSlot"]): string | null {
+  if (slot === "manana") return "Mañana";
+  if (slot === "tarde") return "Tarde";
+  return null;
+}

@@ -1,0 +1,38 @@
+export type TimeSlot = "manana" | "tarde";
+
+export type TabId = "hoy" | "rutinas" | "incidencias";
+
+export type Routine = {
+  id: string;
+  title: string;
+  timeSlot: TimeSlot | null;
+  days: number[];
+  oneTimeDate: string | null;
+  createdAt: number;
+};
+
+export type RoutineDraft = {
+  title: string;
+  timeSlot: TimeSlot | null;
+  days: number[];
+  oneTimeDate: string | null;
+};
+
+export type Incident = {
+  id: string;
+  text: string;
+  resolved: boolean;
+  createdAt: number;
+};
+
+export const WEEKDAYS: { label: string; day: number; name: string }[] = [
+  { label: "L", day: 1, name: "lunes" },
+  { label: "M", day: 2, name: "martes" },
+  { label: "X", day: 3, name: "miércoles" },
+  { label: "J", day: 4, name: "jueves" },
+  { label: "V", day: 5, name: "viernes" },
+  { label: "S", day: 6, name: "sábado" },
+  { label: "D", day: 0, name: "domingo" },
+];
+
+export const ALL_DAYS = WEEKDAYS.map((item) => item.day);
