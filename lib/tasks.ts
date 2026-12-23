@@ -365,6 +365,36 @@ export async function addIncident(uid: string, text: string, location: string | 
   );
 }
 
+export async function updateIncident(
+  uid: string,
+  incident: Pick<Incident, "id">,
+  text: string,
+  location: string | null,
+) {
+  const clean = text.trim();
+  if (!clean) throw new Error("Escribe un aviso.");
+  const place = location?.trim() || null;
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "incidents", incident.id), {
+        text: clean,
+        location: place,
+        updatedAt: Date.now(),
+      });
+    },
+    {
+      kind: "incidencia_editada",
+      summary: place ? `Incidencia editada: ${clean} · ${place}` : `Incidencia editada: ${clean}`,
+      date: toDateKey(new Date()),
+      title: clean,
+      detail: place,
+      refId: incident.id,
+    },
+  );
+}
+
 export async function setIncidentResolved(
   uid: string,
   incident: Pick<Incident, "id" | "text" | "location">,
