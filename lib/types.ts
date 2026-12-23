@@ -25,6 +25,12 @@ export type Incident = {
   createdAt: number;
 };
 
+export type Warning = {
+  id: string;
+  text: string;
+  createdAt: number;
+};
+
 export const WEEKDAYS: { label: string; day: number; name: string }[] = [
   { label: "L", day: 1, name: "lunes" },
   { label: "M", day: 2, name: "martes" },

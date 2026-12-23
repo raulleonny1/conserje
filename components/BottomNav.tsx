@@ -21,7 +21,7 @@ export function BottomNav({
       aria-label="Secciones"
       className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-stone-300 bg-white/95 backdrop-blur dark:border-stone-700 dark:bg-stone-950/95"
     >
-      <div className="mx-auto flex max-w-lg pb-[max(0.35rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex max-w-lg pb-[max(0.35rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:max-w-3xl lg:max-w-6xl">
         {TABS.map((item) => {
           const active = tab === item.id;
           const Icon = item.icon;
@@ -31,7 +31,7 @@ export function BottomNav({
               type="button"
               onClick={() => onChange(item.id)}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm font-semibold ${
+              className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm font-semibold md:min-h-[4.5rem] md:text-base ${
                 active
                   ? "text-emerald-800 dark:text-emerald-300"
                   : "text-stone-700 dark:text-stone-300"

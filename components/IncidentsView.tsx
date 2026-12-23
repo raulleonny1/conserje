@@ -84,6 +84,7 @@ export function IncidentsView({ uid }: { uid: string }) {
           Avisos del día para no olvidarlos.
         </p>
       </header>
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
         <ErrorNote message={error} />
         <label className="flex flex-col gap-2 text-base font-semibold">
@@ -166,6 +167,7 @@ export function IncidentsView({ uid }: { uid: string }) {
           ))}
         </ul>
       )}
+      </div>
     </section>
   );
 }

@@ -56,7 +56,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-8 pt-[max(1rem,env(safe-area-inset-top))]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col overflow-y-auto px-[max(1rem,env(safe-area-inset-left))] pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] md:max-w-xl md:px-6">
       <div className="flex justify-end">
         <ThemeToggle />
       </div>
@@ -69,7 +69,7 @@ export function LoginScreen() {
           <p className="text-base font-semibold text-emerald-800 dark:text-emerald-300">
             Acceso de administrador
           </p>
-          <p className="max-w-xs text-lg text-stone-700 dark:text-stone-300">
+          <p className="max-w-xs text-lg text-stone-700 dark:text-stone-300 md:max-w-sm">
             Entra para crear rutinas, marcar tareas y apuntar incidencias.
           </p>
         </div>

@@ -12,7 +12,7 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { getFirebaseServices } from "@/lib/firebase";
-import type { Incident, Routine, RoutineDraft, TimeSlot } from "@/lib/types";
+import type { Incident, Routine, RoutineDraft, TimeSlot, Warning } from "@/lib/types";
 
 function asRoutine(id: string, data: DocumentData): Routine {
   const timeSlot: TimeSlot | null =
@@ -174,4 +174,44 @@ export async function setIncidentResolved(uid: string, id: string, resolved: boo
 export async function deleteIncident(uid: string, id: string) {
   const { db } = getFirebaseServices();
   await deleteDoc(doc(db, "users", uid, "incidents", id));
+}
+
+function asWarning(id: string, data: DocumentData): Warning {
+  return {
+    id,
+    text: typeof data.text === "string" ? data.text : "",
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+  };
+}
+
+export function subscribeWarnings(
+  uid: string,
+  onData: (warnings: Warning[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "warnings"),
+    (snap) => {
+      const warnings = snap.docs.map((item) => asWarning(item.id, item.data()));
+      warnings.sort((a, b) => a.createdAt - b.createdAt);
+      onData(warnings);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function addWarning(uid: string, text: string) {
+  const clean = text.trim();
+  if (!clean) throw new Error("Escribe una advertencia.");
+  const { db } = getFirebaseServices();
+  await addDoc(collection(db, "users", uid, "warnings"), {
+    text: clean,
+    createdAt: Date.now(),
+  });
+}
+
+export async function deleteWarning(uid: string, id: string) {
+  const { db } = getFirebaseServices();
+  await deleteDoc(doc(db, "users", uid, "warnings", id));
 }

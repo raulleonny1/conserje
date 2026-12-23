@@ -107,6 +107,7 @@ export function RoutinesView({ uid }: { uid: string }) {
           Define qué hay que hacer y qué días.
         </p>
       </header>
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
       <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
         <ErrorNote message={error} />
         <label className="flex flex-col gap-2 text-base font-semibold">
@@ -284,6 +285,7 @@ export function RoutinesView({ uid }: { uid: string }) {
             })}
           </ul>
         )}
+      </div>
       </div>
     </section>
   );
