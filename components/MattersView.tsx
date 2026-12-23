@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MessageCircle, Package, Smartphone } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
-import { dwellingLabel, floorLabels, portalLabels, unitLabels } from "@/lib/building";
+import { portalLabels, unitLabels } from "@/lib/building";
 import {
   formatSpanishDateTime,
   isDateKey,
@@ -118,7 +118,13 @@ export function MattersView({
   }, [uid]);
 
   const portals = useMemo(() => (building ? portalLabels(building) : []), [building]);
-  const floors = useMemo(() => (building ? floorLabels(building) : []), [building]);
+  const floors = useMemo(
+    () =>
+      building
+        ? Array.from({ length: building.floorCount }, (_, index) => `Piso ${index + 1}`)
+        : [],
+    [building],
+  );
   const units = useMemo(() => (building ? unitLabels(building) : []), [building]);
 
   const selectedPortal = portal ?? portals[0] ?? null;
@@ -137,7 +143,7 @@ export function MattersView({
     if (!building || place === "ninguno") return null;
     if (place === "portal") return selectedPortal;
     if (place === "vivienda" && selectedPortal && floor && unit) {
-      return dwellingLabel(selectedPortal, floor, unit);
+      return `${selectedPortal} · ${floor} · Puerta ${unit}`;
     }
     return null;
   }
@@ -167,7 +173,7 @@ export function MattersView({
       return;
     }
     if (place === "vivienda" && (!selectedPortal || !floor || !unit)) {
-      setError("Elige portal, planta y vivienda.");
+      setError("Elige portal, piso y puerta.");
       return;
     }
     const location = locationLabel();
@@ -366,7 +372,7 @@ export function MattersView({
                 onClick={onConfigureBuilding}
                 className={`${secondaryButtonClass} w-full`}
               >
-                Configura el condominio para elegir la vivienda
+                Configura el condominio para elegir portal, piso y puerta
               </button>
             ) : building ? (
               <div className="flex flex-col gap-3">
@@ -374,7 +380,7 @@ export function MattersView({
                 <div className="flex flex-wrap gap-2">
                   <Chip
                     active={place === "vivienda"}
-                    label="Vivienda"
+                    label="Departamento"
                     onClick={() => {
                       setPlace("vivienda");
                       setPortal((current) => current ?? portals[0] ?? null);
@@ -382,7 +388,7 @@ export function MattersView({
                   />
                   <Chip
                     active={place === "portal"}
-                    label="Portal"
+                    label="Solo portal"
                     onClick={() => {
                       setPlace("portal");
                       setPortal((current) => current ?? portals[0] ?? null);
@@ -408,7 +414,7 @@ export function MattersView({
                 {place === "vivienda" ? (
                   <>
                     <div className="flex flex-col gap-2">
-                      <p className="text-base font-semibold">Planta</p>
+                      <p className="text-base font-semibold">Piso</p>
                       <div className="flex flex-wrap gap-2">
                         {floors.map((item) => (
                           <Chip
@@ -421,7 +427,7 @@ export function MattersView({
                       </div>
                     </div>
                     <div className="flex flex-col gap-2">
-                      <p className="text-base font-semibold">Vivienda</p>
+                      <p className="text-base font-semibold">Puerta</p>
                       <div className="flex flex-wrap gap-2">
                         {units.map((item) => (
                           <Chip
