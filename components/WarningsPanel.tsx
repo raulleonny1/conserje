@@ -50,11 +50,11 @@ export function WarningsPanel({ uid }: { uid: string }) {
     }
   }
 
-  async function remove(id: string) {
+  async function remove(warning: Warning) {
     setError(null);
     setBusy(true);
     try {
-      await deleteWarning(uid, id);
+      await deleteWarning(uid, warning);
       setConfirmId(null);
     } catch (caught) {
       setError(firebaseErrorMessage(caught));
@@ -92,7 +92,7 @@ export function WarningsPanel({ uid }: { uid: string }) {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => remove(warning.id)}
+                    onClick={() => remove(warning)}
                     className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
                   >
                     Quitar

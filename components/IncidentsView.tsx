@@ -138,7 +138,7 @@ export function IncidentsView({
     setError(null);
     setBusy(true);
     try {
-      await setIncidentResolved(uid, incident.id, !incident.resolved);
+      await setIncidentResolved(uid, incident, !incident.resolved);
     } catch (caught) {
       setError(firebaseErrorMessage(caught));
     } finally {
@@ -146,11 +146,11 @@ export function IncidentsView({
     }
   }
 
-  async function remove(id: string) {
+  async function remove(incident: Incident) {
     setError(null);
     setBusy(true);
     try {
-      await deleteIncident(uid, id);
+      await deleteIncident(uid, incident);
       setConfirmId(null);
     } catch (caught) {
       setError(firebaseErrorMessage(caught));
@@ -298,7 +298,7 @@ export function IncidentsView({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => remove(incident.id)}
+                      onClick={() => remove(incident)}
                       className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
                     >
                       Borrar

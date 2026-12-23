@@ -125,7 +125,7 @@ export function TodayView({
     }));
     setError(null);
     try {
-      await setTaskCompleted(uid, task.id, dateKey, next);
+      await setTaskCompleted(uid, task, dateKey, next);
     } catch (caught) {
       setOverrideState((current) => {
         if (current.date !== dateKey) return current;

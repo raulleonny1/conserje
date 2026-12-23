@@ -91,12 +91,12 @@ export function RoutinesView({ uid }: { uid: string }) {
     }
   }
 
-  async function remove(id: string) {
+  async function remove(routine: Routine) {
     setError(null);
     setBusy(true);
     try {
-      await deleteRoutine(uid, id);
-      if (editingId === id) resetForm();
+      await deleteRoutine(uid, routine);
+      if (editingId === routine.id) resetForm();
       setConfirmId(null);
     } catch (caught) {
       setError(firebaseErrorMessage(caught));
@@ -294,7 +294,7 @@ export function RoutinesView({ uid }: { uid: string }) {
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => remove(routine.id)}
+                        onClick={() => remove(routine)}
                         className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
                       >
                         Eliminar

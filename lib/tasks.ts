@@ -1,18 +1,14 @@
 import {
-  addDoc,
   collection,
-  deleteDoc,
   doc,
-  getDocs,
   onSnapshot,
   query,
-  setDoc,
-  updateDoc,
   where,
+  writeBatch,
   type DocumentData,
 } from "firebase/firestore";
-import { normalizeBuilding } from "@/lib/building";
-import { isDateKey } from "@/lib/dates";
+import { describeBuilding, normalizeBuilding } from "@/lib/building";
+import { describeSchedule, isDateKey, timeSlotLabel, toDateKey } from "@/lib/dates";
 import { getFirebaseServices } from "@/lib/firebase";
 import type {
   BuildingConfig,
@@ -22,6 +18,40 @@ import type {
   TimeSlot,
   Warning,
 } from "@/lib/types";
+
+type RecordDraft = {
+  kind: string;
+  summary: string;
+  date: string | null;
+  title: string;
+  detail: string | null;
+  refId: string | null;
+};
+
+function isActive(data: DocumentData): boolean {
+  return data.archived !== true;
+}
+
+function scheduleDetail(task: Pick<Routine, "timeSlot" | "days" | "oneTimeDate">): string {
+  const slot = timeSlotLabel(task.timeSlot);
+  const schedule = describeSchedule(task);
+  return slot ? `${slot} · ${schedule}` : schedule;
+}
+
+async function commitWithRecord(
+  uid: string,
+  apply: (batch: ReturnType<typeof writeBatch>) => void,
+  record: RecordDraft,
+) {
+  const { db } = getFirebaseServices();
+  const batch = writeBatch(db);
+  apply(batch);
+  batch.set(doc(collection(db, "users", uid, "records")), {
+    ...record,
+    createdAt: Date.now(),
+  });
+  await batch.commit();
+}
 
 function asRoutine(id: string, data: DocumentData): Routine {
   const timeSlot: TimeSlot | null =
@@ -63,7 +93,9 @@ export function subscribeRoutines(
   return onSnapshot(
     collection(db, "users", uid, "routines"),
     (snap) => {
-      const routines = snap.docs.map((item) => asRoutine(item.id, item.data()));
+      const routines = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asRoutine(item.id, item.data()));
       routines.sort(
         (a, b) => b.createdAt - a.createdAt || a.title.localeCompare(b.title, "es"),
       );
@@ -87,7 +119,13 @@ export function subscribeCompletions(
   return onSnapshot(
     completions,
     (snap) => {
-      onData(new Set(snap.docs.map((item) => String(item.data().routineId ?? ""))));
+      onData(
+        new Set(
+          snap.docs
+            .filter((item) => item.data().completed !== false)
+            .map((item) => String(item.data().routineId ?? "")),
+        ),
+      );
     },
     (error) => onError(error),
   );
@@ -95,17 +133,41 @@ export function subscribeCompletions(
 
 export async function setTaskCompleted(
   uid: string,
-  routineId: string,
+  task: Pick<Routine, "id" | "title" | "timeSlot" | "days" | "oneTimeDate">,
   date: string,
   completed: boolean,
 ) {
   const { db } = getFirebaseServices();
-  const ref = doc(db, "users", uid, "completions", `${routineId}_${date}`);
-  if (completed) {
-    await setDoc(ref, { routineId, date, completedAt: Date.now() });
-    return;
-  }
-  await deleteDoc(ref);
+  const ref = doc(db, "users", uid, "completions", `${task.id}_${date}`);
+  const now = Date.now();
+  const detail = scheduleDetail(task);
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        routineId: task.id,
+        date,
+        title: task.title,
+        timeSlot: task.timeSlot,
+        days: task.days,
+        oneTimeDate: task.oneTimeDate,
+        schedule: detail,
+        completed,
+        completedAt: completed ? now : null,
+        updatedAt: now,
+      });
+    },
+    {
+      kind: completed ? "tarea_completada" : "tarea_desmarcada",
+      summary: completed
+        ? `Tarea completada: ${task.title}`
+        : `Tarea desmarcada: ${task.title}`,
+      date,
+      title: task.title,
+      detail,
+      refId: task.id,
+    },
+  );
 }
 
 export async function saveRoutine(uid: string, draft: RoutineDraft, id?: string) {
@@ -127,25 +189,73 @@ export async function saveRoutine(uid: string, draft: RoutineDraft, id?: string)
     timeSlot: draft.timeSlot,
     days,
     oneTimeDate,
+    archived: false,
   };
+  const detail = scheduleDetail({
+    timeSlot: draft.timeSlot,
+    days,
+    oneTimeDate,
+  });
   if (id) {
-    await updateDoc(doc(db, "users", uid, "routines", id), payload);
+    await commitWithRecord(
+      uid,
+      (batch) => {
+        batch.update(doc(db, "users", uid, "routines", id), payload);
+      },
+      {
+        kind: "tarea_actualizada",
+        summary: `Tarea actualizada: ${title}`,
+        date: oneTimeDate,
+        title,
+        detail,
+        refId: id,
+      },
+    );
     return id;
   }
-  const created = await addDoc(collection(db, "users", uid, "routines"), {
-    ...payload,
-    createdAt: Date.now(),
-  });
-  return created.id;
+  const ref = doc(collection(db, "users", uid, "routines"));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        ...payload,
+        createdAt: Date.now(),
+      });
+    },
+    {
+      kind: "tarea_creada",
+      summary: `Tarea creada: ${title}`,
+      date: oneTimeDate,
+      title,
+      detail,
+      refId: ref.id,
+    },
+  );
+  return ref.id;
 }
 
-export async function deleteRoutine(uid: string, routineId: string) {
+export async function deleteRoutine(
+  uid: string,
+  routine: Pick<Routine, "id" | "title" | "timeSlot" | "days" | "oneTimeDate">,
+) {
   const { db } = getFirebaseServices();
-  const related = await getDocs(
-    query(collection(db, "users", uid, "completions"), where("routineId", "==", routineId)),
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "routines", routine.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "tarea_archivada",
+      summary: `Tarea quitada de la lista: ${routine.title}`,
+      date: routine.oneTimeDate,
+      title: routine.title,
+      detail: scheduleDetail(routine),
+      refId: routine.id,
+    },
   );
-  await Promise.all(related.docs.map((item) => deleteDoc(item.ref)));
-  await deleteDoc(doc(db, "users", uid, "routines", routineId));
 }
 
 export function subscribeIncidents(
@@ -157,7 +267,9 @@ export function subscribeIncidents(
   return onSnapshot(
     collection(db, "users", uid, "incidents"),
     (snap) => {
-      const incidents = snap.docs.map((item) => asIncident(item.id, item.data()));
+      const incidents = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asIncident(item.id, item.data()));
       incidents.sort((a, b) => {
         if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
         return b.createdAt - a.createdAt;
@@ -171,23 +283,82 @@ export function subscribeIncidents(
 export async function addIncident(uid: string, text: string, location: string | null) {
   const clean = text.trim();
   if (!clean) throw new Error("Escribe un aviso.");
+  const place = location?.trim() || null;
   const { db } = getFirebaseServices();
-  await addDoc(collection(db, "users", uid, "incidents"), {
-    text: clean,
-    location: location?.trim() || null,
-    resolved: false,
-    createdAt: Date.now(),
-  });
+  const ref = doc(collection(db, "users", uid, "incidents"));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        text: clean,
+        location: place,
+        resolved: false,
+        resolvedAt: null,
+        archived: false,
+        createdAt: Date.now(),
+      });
+    },
+    {
+      kind: "incidencia_creada",
+      summary: place ? `Incidencia: ${clean} · ${place}` : `Incidencia: ${clean}`,
+      date: toDateKey(new Date()),
+      title: clean,
+      detail: place,
+      refId: ref.id,
+    },
+  );
 }
 
-export async function setIncidentResolved(uid: string, id: string, resolved: boolean) {
+export async function setIncidentResolved(
+  uid: string,
+  incident: Pick<Incident, "id" | "text" | "location">,
+  resolved: boolean,
+) {
   const { db } = getFirebaseServices();
-  await updateDoc(doc(db, "users", uid, "incidents", id), { resolved });
+  const now = Date.now();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "incidents", incident.id), {
+        resolved,
+        resolvedAt: resolved ? now : null,
+      });
+    },
+    {
+      kind: resolved ? "incidencia_resuelta" : "incidencia_reabierta",
+      summary: resolved
+        ? `Incidencia resuelta: ${incident.text}`
+        : `Incidencia reabierta: ${incident.text}`,
+      date: toDateKey(new Date()),
+      title: incident.text,
+      detail: incident.location,
+      refId: incident.id,
+    },
+  );
 }
 
-export async function deleteIncident(uid: string, id: string) {
+export async function deleteIncident(
+  uid: string,
+  incident: Pick<Incident, "id" | "text" | "location">,
+) {
   const { db } = getFirebaseServices();
-  await deleteDoc(doc(db, "users", uid, "incidents", id));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "incidents", incident.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "incidencia_archivada",
+      summary: `Incidencia quitada de la lista: ${incident.text}`,
+      date: toDateKey(new Date()),
+      title: incident.text,
+      detail: incident.location,
+      refId: incident.id,
+    },
+  );
 }
 
 function asWarning(id: string, data: DocumentData): Warning {
@@ -207,7 +378,9 @@ export function subscribeWarnings(
   return onSnapshot(
     collection(db, "users", uid, "warnings"),
     (snap) => {
-      const warnings = snap.docs.map((item) => asWarning(item.id, item.data()));
+      const warnings = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asWarning(item.id, item.data()));
       warnings.sort((a, b) => a.createdAt - b.createdAt);
       onData(warnings);
     },
@@ -219,15 +392,46 @@ export async function addWarning(uid: string, text: string) {
   const clean = text.trim();
   if (!clean) throw new Error("Escribe una advertencia.");
   const { db } = getFirebaseServices();
-  await addDoc(collection(db, "users", uid, "warnings"), {
-    text: clean,
-    createdAt: Date.now(),
-  });
+  const ref = doc(collection(db, "users", uid, "warnings"));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        text: clean,
+        archived: false,
+        createdAt: Date.now(),
+      });
+    },
+    {
+      kind: "advertencia_creada",
+      summary: `Advertencia: ${clean}`,
+      date: toDateKey(new Date()),
+      title: clean,
+      detail: null,
+      refId: ref.id,
+    },
+  );
 }
 
-export async function deleteWarning(uid: string, id: string) {
+export async function deleteWarning(uid: string, warning: Pick<Warning, "id" | "text">) {
   const { db } = getFirebaseServices();
-  await deleteDoc(doc(db, "users", uid, "warnings", id));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "warnings", warning.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "advertencia_archivada",
+      summary: `Advertencia quitada: ${warning.text}`,
+      date: toDateKey(new Date()),
+      title: warning.text,
+      detail: null,
+      refId: warning.id,
+    },
+  );
 }
 
 export function subscribeBuilding(
@@ -248,8 +452,22 @@ export function subscribeBuilding(
 export async function saveBuilding(uid: string, config: BuildingConfig) {
   const clean = normalizeBuilding(config);
   const { db } = getFirebaseServices();
-  await setDoc(doc(db, "users", uid, "settings", "building"), {
-    ...clean,
-    updatedAt: Date.now(),
-  });
+  const summary = describeBuilding(clean);
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(doc(db, "users", uid, "settings", "building"), {
+        ...clean,
+        updatedAt: Date.now(),
+      });
+    },
+    {
+      kind: "condominio_guardado",
+      summary: `Condominio guardado: ${summary}`,
+      date: toDateKey(new Date()),
+      title: summary,
+      detail: clean.hasGarage ? "Con garaje" : "Sin garaje",
+      refId: "building",
+    },
+  );
 }
