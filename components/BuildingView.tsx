@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ErrorNote } from "@/components/ErrorNote";
 import {
   BUILDING_LIMITS,
+  BUILDING_TEXT_LIMITS,
   DEFAULT_BUILDING,
   describeBuilding,
   floorLabels,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/building";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { saveBuilding, subscribeBuilding } from "@/lib/tasks";
-import { primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
 import type { BuildingConfig, NamingStyle } from "@/lib/types";
 
 function ChoiceButton({
@@ -131,7 +132,7 @@ export function BuildingView({ uid }: { uid: string }) {
       <header>
         <h1 className="text-3xl font-bold">Condominio</h1>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-          Indica cómo está compuesto el edificio para usarlo al apuntar avisos.
+          Escribe la dirección, el nombre si lo tiene, y cómo está compuesto el edificio.
         </p>
       </header>
       {saved === undefined ? (
@@ -148,6 +149,28 @@ export function BuildingView({ uid }: { uid: string }) {
             }}
           >
             <ErrorNote message={error} />
+            <label className="flex flex-col gap-2 text-base font-semibold">
+              Nombre del condominio
+              <span className="text-sm font-medium text-stone-600 dark:text-stone-300">Opcional</span>
+              <input
+                value={draft.name}
+                maxLength={BUILDING_TEXT_LIMITS.name}
+                onChange={(event) => update("name", event.target.value)}
+                placeholder="Residencial Los Olivos"
+                className={`${inputClass} h-14`}
+              />
+            </label>
+            <label className="flex flex-col gap-2 text-base font-semibold">
+              Dirección del lugar
+              <input
+                value={draft.address}
+                maxLength={BUILDING_TEXT_LIMITS.address}
+                onChange={(event) => update("address", event.target.value)}
+                placeholder="Calle Mayor 12, Madrid"
+                autoComplete="street-address"
+                className={`${inputClass} h-14`}
+              />
+            </label>
             <fieldset className="flex flex-col gap-2">
               <legend className="text-base font-semibold">Los portales se nombran con</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -221,6 +244,12 @@ export function BuildingView({ uid }: { uid: string }) {
           </form>
           <div className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 bg-white p-4 dark:border-stone-600 dark:bg-stone-900">
             <h2 className="text-lg font-bold">Así queda el condominio</h2>
+            {draft.name.trim() ? <p className="text-xl font-bold">{draft.name.trim()}</p> : null}
+            {draft.address.trim() ? (
+              <p className="text-base font-medium text-stone-800 dark:text-stone-200">
+                {draft.address.trim()}
+              </p>
+            ) : null}
             <p className="text-base text-stone-700 dark:text-stone-300">{describeBuilding(draft)}</p>
             <div>
               <p className="text-base font-semibold">Portales</p>

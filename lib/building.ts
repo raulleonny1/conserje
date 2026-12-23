@@ -1,6 +1,8 @@
 import type { BuildingConfig, NamingStyle } from "@/lib/types";
 
 export const DEFAULT_BUILDING: BuildingConfig = {
+  name: "",
+  address: "",
   portalNaming: "numeros",
   unitNaming: "letras",
   portalCount: 1,
@@ -8,6 +10,16 @@ export const DEFAULT_BUILDING: BuildingConfig = {
   unitsPerFloor: 2,
   hasGarage: false,
 };
+
+export const BUILDING_TEXT_LIMITS = {
+  name: 80,
+  address: 160,
+} as const;
+
+export function cleanBuildingText(value: unknown, max: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
 
 export const BUILDING_LIMITS = {
   portals: { min: 1, max: 20 },
@@ -40,6 +52,13 @@ export function dwellingLabel(portal: string, floor: string, unit: string): stri
   return `${portal} · ${floor} · ${unit}`;
 }
 
+export function buildingPlace(config: Pick<BuildingConfig, "name" | "address">): string | null {
+  const name = config.name.trim();
+  const address = config.address.trim();
+  if (name && address) return `${name} · ${address}`;
+  return name || address || null;
+}
+
 export function describeBuilding(config: BuildingConfig): string {
   const portals = portalLabels(config);
   const units = unitLabels(config);
@@ -60,6 +79,8 @@ export function normalizeBuilding(input: Partial<BuildingConfig> | null | undefi
   const portalNaming: NamingStyle = input?.portalNaming === "letras" ? "letras" : "numeros";
   const unitNaming: NamingStyle = input?.unitNaming === "numeros" ? "numeros" : "letras";
   return {
+    name: cleanBuildingText(input?.name, BUILDING_TEXT_LIMITS.name),
+    address: cleanBuildingText(input?.address, BUILDING_TEXT_LIMITS.address),
     portalNaming,
     unitNaming,
     portalCount: clampCount(

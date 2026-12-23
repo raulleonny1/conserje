@@ -6,7 +6,7 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { RemindersPanel } from "@/components/RemindersPanel";
 import { TaskCalendar } from "@/components/TaskCalendar";
 import { WarningsPanel } from "@/components/WarningsPanel";
-import { describeBuilding } from "@/lib/building";
+import { buildingPlace, describeBuilding } from "@/lib/building";
 import { calendarRange, formatSpanishDate, monthKeyFromDateKey } from "@/lib/dates";
 import { firebaseErrorMessage } from "@/lib/errors";
 import {
@@ -129,13 +129,18 @@ export function TodayView({
             Configura el condominio
           </span>
           <span className="mt-1 block text-base text-emerald-900 dark:text-emerald-100">
-            Indica portales, si se usan letras o números, y si hay garaje.
+            Indica la dirección, el nombre si lo tiene, y cómo está compuesto.
           </span>
         </button>
       ) : building ? (
-        <p className="text-base font-medium text-stone-700 dark:text-stone-300">
-          {describeBuilding(building)}
-        </p>
+        <div className="flex flex-col gap-1">
+          {buildingPlace(building) ? (
+            <p className="text-lg font-bold leading-snug">{buildingPlace(building)}</p>
+          ) : null}
+          <p className="text-base font-medium text-stone-700 dark:text-stone-300">
+            {describeBuilding(building)}
+          </p>
+        </div>
       ) : null}
       {todayKey ? <RemindersPanel uid={uid} dateKey={todayKey} todayKey={todayKey} /> : null}
       {pendingPackages > 0 ? (

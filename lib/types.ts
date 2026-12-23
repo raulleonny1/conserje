@@ -11,6 +11,8 @@ export type NotifyChannel = "whatsapp" | "sms";
 export type NamingStyle = "letras" | "numeros";
 
 export type BuildingConfig = {
+  name: string;
+  address: string;
   portalNaming: NamingStyle;
   unitNaming: NamingStyle;
   portalCount: number;

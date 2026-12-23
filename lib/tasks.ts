@@ -8,7 +8,7 @@ import {
   writeBatch,
   type DocumentData,
 } from "firebase/firestore";
-import { describeBuilding, normalizeBuilding } from "@/lib/building";
+import { buildingPlace, describeBuilding, normalizeBuilding } from "@/lib/building";
 import {
   addDays,
   combineDateTime,
@@ -505,7 +505,8 @@ export function subscribeBuilding(
 export async function saveBuilding(uid: string, config: BuildingConfig) {
   const clean = normalizeBuilding(config);
   const { db } = getFirebaseServices();
-  const summary = describeBuilding(clean);
+  const composition = describeBuilding(clean);
+  const place = buildingPlace(clean);
   await commitWithRecord(
     uid,
     (batch) => {
@@ -516,10 +517,12 @@ export async function saveBuilding(uid: string, config: BuildingConfig) {
     },
     {
       kind: "condominio_guardado",
-      summary: `Condominio guardado: ${summary}`,
+      summary: place
+        ? `Condominio guardado: ${place}. ${composition}`
+        : `Condominio guardado: ${composition}`,
       date: toDateKey(new Date()),
-      title: summary,
-      detail: clean.hasGarage ? "Con garaje" : "Sin garaje",
+      title: clean.name || composition,
+      detail: clean.address || (clean.hasGarage ? "Con garaje" : "Sin garaje"),
       refId: "building",
     },
   );
