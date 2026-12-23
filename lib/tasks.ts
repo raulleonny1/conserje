@@ -9,6 +9,7 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { buildingPlace, describeBuilding, normalizeBuilding } from "@/lib/building";
+import { GUIDE_LIMITS } from "@/lib/guides";
 import {
   addDays,
   combineDateTime,
@@ -25,6 +26,8 @@ import { normalizePhone } from "@/lib/phone";
 import {
   ALL_DAYS,
   type BuildingConfig,
+  type Guide,
+  type GuideDraft,
   type Habit,
   type Incident,
   type Matter,
@@ -971,6 +974,100 @@ export async function dismissHabitOffer(uid: string, habit: Pick<Habit, "key" | 
       title: habit.text,
       detail: null,
       refId: habit.key,
+    },
+  );
+}
+
+function asGuide(id: string, data: DocumentData): Guide {
+  return {
+    id,
+    title: typeof data.title === "string" ? data.title : "",
+    body: typeof data.body === "string" ? data.body : "",
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+    updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
+  };
+}
+
+function cleanGuideDraft(draft: GuideDraft): GuideDraft {
+  const title = draft.title.replace(/\s+/g, " ").trim().slice(0, GUIDE_LIMITS.title);
+  const body = draft.body.replace(/\r\n/g, "\n").trim().slice(0, GUIDE_LIMITS.body);
+  if (!title) throw new Error("Escribe un título, por ejemplo: Si se atasca el portal.");
+  if (!body) throw new Error("Escribe qué hay que hacer.");
+  return { title, body };
+}
+
+export function subscribeGuides(
+  uid: string,
+  onData: (guides: Guide[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "guides"),
+    (snap) => {
+      const guides = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asGuide(item.id, item.data()));
+      guides.sort((a, b) => a.title.localeCompare(b.title, "es") || b.updatedAt - a.updatedAt);
+      onData(guides);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function saveGuide(uid: string, draft: GuideDraft, id?: string) {
+  const clean = cleanGuideDraft(draft);
+  const { db } = getFirebaseServices();
+  const ref = id ? doc(db, "users", uid, "guides", id) : doc(collection(db, "users", uid, "guides"));
+  const now = Date.now();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      if (id) {
+        batch.update(ref, {
+          title: clean.title,
+          body: clean.body,
+          updatedAt: now,
+        });
+      } else {
+        batch.set(ref, {
+          title: clean.title,
+          body: clean.body,
+          archived: false,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    },
+    {
+      kind: id ? "guia_editada" : "guia_creada",
+      summary: id ? `Guía editada: ${clean.title}` : `Guía creada: ${clean.title}`,
+      date: toDateKey(new Date()),
+      title: clean.title,
+      detail: clean.body,
+      refId: ref.id,
+    },
+  );
+  return ref.id;
+}
+
+export async function deleteGuide(uid: string, guide: Pick<Guide, "id" | "title" | "body">) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "guides", guide.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "guia_archivada",
+      summary: `Guía quitada: ${guide.title}`,
+      date: toDateKey(new Date()),
+      title: guide.title,
+      detail: guide.body,
+      refId: guide.id,
     },
   );
 }

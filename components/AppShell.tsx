@@ -6,6 +6,7 @@ import type { User } from "firebase/auth";
 import { signOut } from "firebase/auth";
 import { BottomNav } from "@/components/BottomNav";
 import { BuildingView } from "@/components/BuildingView";
+import { GuidesView } from "@/components/GuidesView";
 import { IncidentsView } from "@/components/IncidentsView";
 import { MattersView } from "@/components/MattersView";
 import { NotesView } from "@/components/NotesView";
@@ -92,6 +93,9 @@ export function AppShell({ user }: { user: User }) {
             </div>
             <div hidden={tab !== "apuntes"}>
               <NotesView uid={user.uid} />
+            </div>
+            <div hidden={tab !== "guias"}>
+              <GuidesView uid={user.uid} />
             </div>
             <div hidden={tab !== "asuntos"}>
               <MattersView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />

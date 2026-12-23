@@ -1,6 +1,6 @@
 export type TimeSlot = "manana" | "tarde";
 
-export type TabId = "hoy" | "rutinas" | "apuntes" | "asuntos" | "incidencias";
+export type TabId = "hoy" | "rutinas" | "apuntes" | "guias" | "asuntos" | "incidencias";
 
 export type ReminderStatus = "pendiente" | "hecho" | "no";
 
@@ -86,6 +86,19 @@ export type Note = {
   key: string;
   date: string;
   createdAt: number;
+};
+
+export type Guide = {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type GuideDraft = {
+  title: string;
+  body: string;
 };
 
 export type Reminder = {
