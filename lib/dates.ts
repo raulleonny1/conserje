@@ -66,6 +66,20 @@ export function isDueOn(
   return routine.days.includes(dateFromKey(dateKey).getDay());
 }
 
+export function upcomingTaskDates(
+  routines: Pick<Routine, "days" | "oneTimeDate">[],
+  startKey: string,
+  limit = 7,
+): string[] {
+  if (!startKey) return [];
+  const dates: string[] = [];
+  for (let offset = 0; offset < 90 && dates.length < limit; offset += 1) {
+    const key = addDays(startKey, offset);
+    if (routines.some((routine) => isDueOn(routine, key))) dates.push(key);
+  }
+  return dates;
+}
+
 export function describeSchedule(
   routine: Pick<Routine, "days" | "oneTimeDate">,
 ): string {

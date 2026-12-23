@@ -151,6 +151,33 @@ export function subscribeCompletions(
   );
 }
 
+export function subscribeCompletionsForDates(
+  uid: string,
+  dates: string[],
+  onData: (byDate: Record<string, Set<string>>) => void,
+  onError: (error: unknown) => void,
+) {
+  if (dates.length === 0) return () => {};
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    query(collection(db, "users", uid, "completions"), where("date", "in", dates)),
+    (snap) => {
+      const byDate: Record<string, Set<string>> = {};
+      for (const date of dates) byDate[date] = new Set();
+      for (const item of snap.docs) {
+        const data = item.data();
+        if (data.completed === false) continue;
+        const date = typeof data.date === "string" ? data.date : "";
+        const routineId = typeof data.routineId === "string" ? data.routineId : "";
+        if (!date || !routineId || !byDate[date]) continue;
+        byDate[date].add(routineId);
+      }
+      onData(byDate);
+    },
+    (error) => onError(error),
+  );
+}
+
 export async function setTaskCompleted(
   uid: string,
   task: Pick<Routine, "id" | "title" | "timeSlot" | "days" | "oneTimeDate">,
