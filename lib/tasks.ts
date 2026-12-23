@@ -8,11 +8,23 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { describeBuilding, normalizeBuilding } from "@/lib/building";
-import { describeSchedule, isDateKey, timeSlotLabel, toDateKey } from "@/lib/dates";
+import {
+  combineDateTime,
+  describeSchedule,
+  formatSpanishDateTime,
+  isDateKey,
+  isTimeValue,
+  timeSlotLabel,
+  toDateKey,
+} from "@/lib/dates";
 import { getFirebaseServices } from "@/lib/firebase";
+import { normalizePhone } from "@/lib/phone";
 import type {
   BuildingConfig,
   Incident,
+  Matter,
+  MatterDraft,
+  NotifyChannel,
   Routine,
   RoutineDraft,
   TimeSlot,
@@ -468,6 +480,192 @@ export async function saveBuilding(uid: string, config: BuildingConfig) {
       title: summary,
       detail: clean.hasGarage ? "Con garaje" : "Sin garaje",
       refId: "building",
+    },
+  );
+}
+
+function asMatter(id: string, data: DocumentData): Matter {
+  const notifiedVia: NotifyChannel | null =
+    data.notifiedVia === "whatsapp" || data.notifiedVia === "sms" ? data.notifiedVia : null;
+  return {
+    id,
+    packageCode: typeof data.packageCode === "string" ? data.packageCode : "",
+    companyName:
+      typeof data.companyName === "string" && data.companyName ? data.companyName : null,
+    recipientName: typeof data.recipientName === "string" ? data.recipientName : "",
+    recipientPhone:
+      typeof data.recipientPhone === "string" && data.recipientPhone
+        ? data.recipientPhone
+        : null,
+    phoneOwnerName:
+      typeof data.phoneOwnerName === "string" && data.phoneOwnerName
+        ? data.phoneOwnerName
+        : null,
+    location: typeof data.location === "string" && data.location ? data.location : null,
+    receivedDate:
+      typeof data.receivedDate === "string" && data.receivedDate ? data.receivedDate : "",
+    receivedTime:
+      typeof data.receivedTime === "string" && data.receivedTime ? data.receivedTime : "",
+    receivedAt: typeof data.receivedAt === "number" ? data.receivedAt : 0,
+    status: data.status === "entregado" ? "entregado" : "recibido",
+    deliveredAt: typeof data.deliveredAt === "number" ? data.deliveredAt : null,
+    notifiedAt: typeof data.notifiedAt === "number" ? data.notifiedAt : null,
+    notifiedVia,
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+  };
+}
+
+export function subscribeMatters(
+  uid: string,
+  onData: (matters: Matter[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "matters"),
+    (snap) => {
+      const matters = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asMatter(item.id, item.data()));
+      matters.sort((a, b) => {
+        if (a.status !== b.status) return a.status === "recibido" ? -1 : 1;
+        return b.receivedAt - a.receivedAt || b.createdAt - a.createdAt;
+      });
+      onData(matters);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function addMatter(uid: string, draft: MatterDraft) {
+  const packageCode = draft.packageCode.trim();
+  const recipientName = draft.recipientName.trim();
+  const companyName = draft.companyName.trim() || null;
+  const phoneOwnerName = draft.phoneOwnerName.trim() || null;
+  const location = draft.location?.trim() || null;
+  if (!packageCode) throw new Error("Escribe el número o la serie del paquete.");
+  if (!recipientName) throw new Error("Escribe el nombre del destinatario.");
+  if (!isDateKey(draft.receivedDate) || !isTimeValue(draft.receivedTime)) {
+    throw new Error("Indica la fecha y la hora de recepción.");
+  }
+  const recipientPhone = draft.recipientPhone.trim()
+    ? normalizePhone(draft.recipientPhone)
+    : null;
+  if (draft.recipientPhone.trim() && !recipientPhone) {
+    throw new Error("El teléfono no es válido. Usa 9 cifras o el prefijo del país.");
+  }
+  const receivedAt = combineDateTime(draft.receivedDate, draft.receivedTime);
+  const { db } = getFirebaseServices();
+  const ref = doc(collection(db, "users", uid, "matters"));
+  const when = formatSpanishDateTime(draft.receivedDate, draft.receivedTime);
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        kind: "paquete",
+        packageCode,
+        companyName,
+        recipientName,
+        recipientPhone,
+        phoneOwnerName,
+        location,
+        receivedDate: draft.receivedDate,
+        receivedTime: draft.receivedTime,
+        receivedAt,
+        status: "recibido",
+        deliveredAt: null,
+        notifiedAt: null,
+        notifiedVia: null,
+        archived: false,
+        createdAt: Date.now(),
+      });
+    },
+    {
+      kind: "paquete_recibido",
+      summary: `Paquete recibido: ${packageCode} · ${recipientName}`,
+      date: draft.receivedDate,
+      title: recipientName,
+      detail: [packageCode, companyName, location, when].filter(Boolean).join(" · "),
+      refId: ref.id,
+    },
+  );
+  return ref.id;
+}
+
+export async function markMatterNotified(
+  uid: string,
+  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+  channel: NotifyChannel,
+) {
+  const { db } = getFirebaseServices();
+  const now = Date.now();
+  const via = channel === "whatsapp" ? "WhatsApp" : "SMS";
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "matters", matter.id), {
+        notifiedAt: now,
+        notifiedVia: channel,
+      });
+    },
+    {
+      kind: "paquete_avisado",
+      summary: `Aviso por ${via}: ${matter.recipientName} · ${matter.packageCode}`,
+      date: matter.receivedDate,
+      title: matter.recipientName,
+      detail: via,
+      refId: matter.id,
+    },
+  );
+}
+
+export async function setMatterDelivered(
+  uid: string,
+  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+  delivered: boolean,
+) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "matters", matter.id), {
+        status: delivered ? "entregado" : "recibido",
+        deliveredAt: delivered ? Date.now() : null,
+      });
+    },
+    {
+      kind: delivered ? "paquete_entregado" : "paquete_reabierto",
+      summary: delivered
+        ? `Paquete entregado: ${matter.packageCode} · ${matter.recipientName}`
+        : `Paquete de nuevo en garita: ${matter.packageCode} · ${matter.recipientName}`,
+      date: matter.receivedDate,
+      title: matter.recipientName,
+      detail: matter.packageCode,
+      refId: matter.id,
+    },
+  );
+}
+
+export async function deleteMatter(
+  uid: string,
+  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "matters", matter.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "paquete_archivado",
+      summary: `Paquete quitado de la lista: ${matter.packageCode} · ${matter.recipientName}`,
+      date: matter.receivedDate,
+      title: matter.recipientName,
+      detail: matter.packageCode,
+      refId: matter.id,
     },
   );
 }

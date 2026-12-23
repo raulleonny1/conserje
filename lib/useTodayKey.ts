@@ -19,3 +19,16 @@ function getServerTodayKey() {
 export function useTodayKey(): string {
   return useSyncExternalStore(subscribe, getTodayKey, getServerTodayKey);
 }
+
+function getNowTime() {
+  const date = new Date();
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function getServerNowTime() {
+  return "";
+}
+
+export function useNowTime(): string {
+  return useSyncExternalStore(subscribe, getNowTime, getServerNowTime);
+}

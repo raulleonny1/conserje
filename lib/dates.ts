@@ -39,6 +39,25 @@ export function formatShortDate(dateKey: string): string {
   }).format(dateFromKey(dateKey));
 }
 
+export function nowTimeValue(date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+export function isTimeValue(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function combineDateTime(dateKey: string, time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  const date = dateFromKey(dateKey);
+  date.setHours(hours, minutes, 0, 0);
+  return date.getTime();
+}
+
+export function formatSpanishDateTime(dateKey: string, time: string): string {
+  return `${formatShortDate(dateKey)} · ${time}`;
+}
+
 export function isDueOn(
   routine: Pick<Routine, "days" | "oneTimeDate">,
   dateKey: string,

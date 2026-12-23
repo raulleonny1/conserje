@@ -7,6 +7,7 @@ import { signOut } from "firebase/auth";
 import { BottomNav } from "@/components/BottomNav";
 import { BuildingView } from "@/components/BuildingView";
 import { IncidentsView } from "@/components/IncidentsView";
+import { MattersView } from "@/components/MattersView";
 import { RoutinesView } from "@/components/RoutinesView";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TodayView } from "@/components/TodayView";
@@ -79,10 +80,17 @@ export function AppShell({ user }: { user: User }) {
         ) : (
           <>
             <div hidden={tab !== "hoy"}>
-              <TodayView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />
+              <TodayView
+                uid={user.uid}
+                onConfigureBuilding={() => setBuildingOpen(true)}
+                onOpenMatters={() => setTab("asuntos")}
+              />
             </div>
             <div hidden={tab !== "rutinas"}>
               <RoutinesView uid={user.uid} />
+            </div>
+            <div hidden={tab !== "asuntos"}>
+              <MattersView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />
             </div>
             <div hidden={tab !== "incidencias"}>
               <IncidentsView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />

@@ -17,9 +17,10 @@ import {
   setTaskCompleted,
   subscribeBuilding,
   subscribeCompletions,
+  subscribeMatters,
   subscribeRoutines,
 } from "@/lib/tasks";
-import type { BuildingConfig, Routine, TimeSlot } from "@/lib/types";
+import type { BuildingConfig, Matter, Routine, TimeSlot } from "@/lib/types";
 import { useTodayKey } from "@/lib/useTodayKey";
 
 const GROUPS: { slot: TimeSlot | null; label: string }[] = [
@@ -31,9 +32,11 @@ const GROUPS: { slot: TimeSlot | null; label: string }[] = [
 export function TodayView({
   uid,
   onConfigureBuilding,
+  onOpenMatters,
 }: {
   uid: string;
   onConfigureBuilding: () => void;
+  onOpenMatters: () => void;
 }) {
   const todayKey = useTodayKey();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -49,6 +52,7 @@ export function TodayView({
   }>({ date: "", values: {} });
   const [error, setError] = useState<string | null>(null);
   const [building, setBuilding] = useState<BuildingConfig | null | undefined>(undefined);
+  const [pendingPackages, setPendingPackages] = useState(0);
   const saving = useRef(new Set<string>());
 
   useEffect(() => {
@@ -103,6 +107,16 @@ export function TodayView({
       },
     );
   }, [uid, dateKey]);
+
+  useEffect(() => {
+    return subscribeMatters(
+      uid,
+      (matters: Matter[]) => {
+        setPendingPackages(matters.filter((item) => item.status === "recibido").length);
+      },
+      () => setPendingPackages(0),
+    );
+  }, [uid]);
 
   const completed = completedState?.date === dateKey ? completedState.ids : null;
   const overrides = overrideState.date === dateKey ? overrideState.values : {};
@@ -227,6 +241,22 @@ export function TodayView({
         <p className="text-base font-medium text-stone-700 dark:text-stone-300">
           {describeBuilding(building)}
         </p>
+      ) : null}
+      {pendingPackages > 0 ? (
+        <button
+          type="button"
+          onClick={onOpenMatters}
+          className="rounded-2xl border-2 border-amber-700 bg-amber-50 px-4 py-4 text-left dark:border-amber-300 dark:bg-amber-950"
+        >
+          <span className="block text-lg font-bold text-amber-950 dark:text-amber-50">
+            {pendingPackages === 1
+              ? "Hay 1 paquete en garita"
+              : `Hay ${pendingPackages} paquetes en garita`}
+          </span>
+          <span className="mt-1 block text-base text-amber-900 dark:text-amber-100">
+            Ábrelo en Asuntos para avisar o marcar la entrega.
+          </span>
+        </button>
       ) : null}
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
         <WarningsPanel uid={uid} />

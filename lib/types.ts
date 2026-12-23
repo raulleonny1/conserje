@@ -1,6 +1,10 @@
 export type TimeSlot = "manana" | "tarde";
 
-export type TabId = "hoy" | "rutinas" | "incidencias";
+export type TabId = "hoy" | "rutinas" | "asuntos" | "incidencias";
+
+export type MatterStatus = "recibido" | "entregado";
+
+export type NotifyChannel = "whatsapp" | "sms";
 
 export type NamingStyle = "letras" | "numeros";
 
@@ -41,6 +45,35 @@ export type Warning = {
   id: string;
   text: string;
   createdAt: number;
+};
+
+export type Matter = {
+  id: string;
+  packageCode: string;
+  companyName: string | null;
+  recipientName: string;
+  recipientPhone: string | null;
+  phoneOwnerName: string | null;
+  location: string | null;
+  receivedDate: string;
+  receivedTime: string;
+  receivedAt: number;
+  status: MatterStatus;
+  deliveredAt: number | null;
+  notifiedAt: number | null;
+  notifiedVia: NotifyChannel | null;
+  createdAt: number;
+};
+
+export type MatterDraft = {
+  packageCode: string;
+  companyName: string;
+  recipientName: string;
+  recipientPhone: string;
+  phoneOwnerName: string;
+  location: string | null;
+  receivedDate: string;
+  receivedTime: string;
 };
 
 export const WEEKDAYS: { label: string; day: number; name: string }[] = [
