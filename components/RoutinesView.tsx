@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
+import {
+  DatePartsField,
+  dateKeyFromParts,
+  partsFromDateKey,
+} from "@/components/DatePartsField";
 import { ErrorNote } from "@/components/ErrorNote";
 import {
   addDays,
@@ -25,6 +30,9 @@ export function RoutinesView({ uid }: { uid: string }) {
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [days, setDays] = useState<number[]>(EMPTY_DAYS);
   const [oneTimeDate, setOneTimeDate] = useState<string | null>(null);
+  const [day, setDay] = useState("");
+  const [month, setMonth] = useState("");
+  const [year, setYear] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +55,19 @@ export function RoutinesView({ uid }: { uid: string }) {
     setTimeSlot(null);
     setDays(EMPTY_DAYS);
     setOneTimeDate(null);
+    setDay("");
+    setMonth("");
+    setYear("");
     setEditingId(null);
+  }
+
+  function chooseDate(next: string) {
+    const parts = partsFromDateKey(next);
+    setDays(EMPTY_DAYS);
+    setOneTimeDate(next);
+    setDay(parts.day);
+    setMonth(parts.month);
+    setYear(parts.year);
   }
 
   function startEdit(routine: Routine) {
@@ -56,6 +76,16 @@ export function RoutinesView({ uid }: { uid: string }) {
     setTimeSlot(routine.timeSlot);
     setDays(routine.oneTimeDate ? EMPTY_DAYS : routine.days);
     setOneTimeDate(routine.oneTimeDate);
+    if (routine.oneTimeDate) {
+      const parts = partsFromDateKey(routine.oneTimeDate);
+      setDay(parts.day);
+      setMonth(parts.month);
+      setYear(parts.year);
+    } else {
+      setDay("");
+      setMonth("");
+      setYear("");
+    }
     setError(null);
     setConfirmId(null);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -68,6 +98,15 @@ export function RoutinesView({ uid }: { uid: string }) {
       setError("Escribe un título.");
       return;
     }
+    const pickedDate = oneTimeDate ? dateKeyFromParts(day, month, year) : null;
+    if (oneTimeDate && !pickedDate) {
+      setError("Escribe un día, un mes y un año válidos.");
+      return;
+    }
+    if (pickedDate && todayKey && pickedDate < todayKey && pickedDate !== oneTimeDate) {
+      setError("Elige hoy o una fecha posterior.");
+      return;
+    }
     if (!oneTimeDate && days.length === 0) {
       setError("Elige al menos un día, todos los días o una fecha.");
       return;
@@ -76,7 +115,7 @@ export function RoutinesView({ uid }: { uid: string }) {
     try {
       await saveRoutine(
         uid,
-        { title, timeSlot, days, oneTimeDate },
+        { title, timeSlot, days, oneTimeDate: pickedDate },
         editingId ?? undefined,
       );
       resetForm();
@@ -203,8 +242,8 @@ export function RoutinesView({ uid }: { uid: string }) {
             type="button"
             aria-pressed={oneTimeDate !== null}
             onClick={() => {
-              setDays(EMPTY_DAYS);
-              setOneTimeDate((current) => current ?? (todayKey || toDateKey(new Date())));
+              if (oneTimeDate) return;
+              chooseDate(todayKey || toDateKey(new Date()));
             }}
             className={`${secondaryButtonClass} w-full ${
               oneTimeDate ? "border-emerald-700 text-emerald-800 dark:border-emerald-400 dark:text-emerald-300" : ""
@@ -214,36 +253,37 @@ export function RoutinesView({ uid }: { uid: string }) {
           </button>
           {oneTimeDate ? (
             <div className="flex flex-col gap-2 rounded-2xl border-2 border-stone-300 bg-white p-3 dark:border-stone-600 dark:bg-stone-900">
-              <label className="flex flex-col gap-2 text-base font-semibold">
-                Fecha de la tarea
-                <input
-                  type="date"
-                  value={oneTimeDate}
-                  min={oneTimeDate < (todayKey || oneTimeDate) ? oneTimeDate : todayKey || undefined}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setDays(EMPTY_DAYS);
-                    setOneTimeDate(next || null);
-                  }}
-                  className={`${inputClass} h-14`}
+              <div className="flex flex-col gap-2">
+                <p className="text-base font-semibold">Fecha de la tarea</p>
+                <DatePartsField
+                  day={day}
+                  month={month}
+                  year={year}
+                  onDay={setDay}
+                  onMonth={setMonth}
+                  onYear={setYear}
                 />
-              </label>
-              <p className="text-base font-medium text-stone-700 dark:text-stone-300">
-                {formatSpanishDate(oneTimeDate)}
-              </p>
+              </div>
+              {dateKeyFromParts(day, month, year) ? (
+                <p className="text-base font-medium text-stone-700 dark:text-stone-300">
+                  {formatSpanishDate(dateKeyFromParts(day, month, year) ?? "")}
+                </p>
+              ) : (
+                <p className="text-base font-medium text-stone-700 dark:text-stone-300">
+                  Escribe el día, por ejemplo 28.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setOneTimeDate(todayKey || toDateKey(new Date()))}
+                  onClick={() => chooseDate(todayKey || toDateKey(new Date()))}
                   className={secondaryButtonClass}
                 >
                   Hoy
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOneTimeDate(addDays(todayKey || toDateKey(new Date()), 1))
-                  }
+                  onClick={() => chooseDate(addDays(todayKey || toDateKey(new Date()), 1))}
                   className={secondaryButtonClass}
                 >
                   Mañana

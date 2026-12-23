@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { MessageCircle, Package, Smartphone } from "lucide-react";
+import { DateField } from "@/components/DateField";
 import { ErrorNote } from "@/components/ErrorNote";
 import { portalLabels, unitLabels } from "@/lib/building";
 import {
@@ -82,6 +83,7 @@ export function MattersView({
   const todayKey = useTodayKey();
   const nowTime = useNowTime();
   const [receivedDate, setReceivedDate] = useState("");
+  const [dateFieldKey, setDateFieldKey] = useState(0);
   const [receivedTime, setReceivedTime] = useState("");
   const dateValue = receivedDate || todayKey;
   const timeValue = receivedTime || nowTime;
@@ -152,6 +154,7 @@ export function MattersView({
     const now = new Date();
     setReceivedDate(toDateKey(now));
     setReceivedTime(nowTimeValue(now));
+    setDateFieldKey((key) => key + 1);
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -215,6 +218,7 @@ export function MattersView({
       setPhoneOwnerName("");
       resetPlace();
       setReceivedDate("");
+      setDateFieldKey((key) => key + 1);
       setReceivedTime("");
       setFilter("pendientes");
     } catch (caught) {
@@ -346,12 +350,16 @@ export function MattersView({
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-2 text-base font-semibold">
                 Fecha
-                <input
-                  type="date"
-                  value={dateValue}
-                  onChange={(event) => setReceivedDate(event.target.value)}
-                  className={`${inputClass} h-14`}
-                />
+                {dateValue ? (
+                  <DateField
+                    value={dateValue}
+                    syncKey={`${todayKey}-${dateFieldKey}`}
+                    onCommit={setReceivedDate}
+                    className={`${inputClass} h-14`}
+                  />
+                ) : (
+                  <input type="date" disabled className={`${inputClass} h-14`} />
+                )}
               </label>
               <label className="flex flex-col gap-2 text-base font-semibold">
                 Hora
