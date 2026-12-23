@@ -66,18 +66,43 @@ export function isDueOn(
   return routine.days.includes(dateFromKey(dateKey).getDay());
 }
 
-export function upcomingTaskDates(
-  routines: Pick<Routine, "days" | "oneTimeDate">[],
-  startKey: string,
-  limit = 7,
-): string[] {
-  if (!startKey) return [];
-  const dates: string[] = [];
-  for (let offset = 0; offset < 90 && dates.length < limit; offset += 1) {
-    const key = addDays(startKey, offset);
-    if (routines.some((routine) => isDueOn(routine, key))) dates.push(key);
+export function monthKeyFromDateKey(dateKey: string): string {
+  return dateKey.slice(0, 7);
+}
+
+export function addMonths(monthKey: string, amount: number): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(year, month - 1 + amount, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function formatSpanishMonth(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const formatted = new Intl.DateTimeFormat("es-ES", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, 1));
+  return formatted.charAt(0).toLocaleUpperCase("es-ES") + formatted.slice(1);
+}
+
+export function calendarGrid(monthKey: string): { date: string; inMonth: boolean }[] {
+  const [year, month] = monthKey.split("-").map(Number);
+  const first = new Date(year, month - 1, 1);
+  const mondayOffset = (first.getDay() + 6) % 7;
+  const start = new Date(year, month - 1, 1 - mondayOffset);
+  const cells: { date: string; inMonth: boolean }[] = [];
+  for (let index = 0; index < 42; index += 1) {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    const key = toDateKey(date);
+    cells.push({ date: key, inMonth: key.startsWith(`${monthKey}-`) });
   }
-  return dates;
+  return cells;
+}
+
+export function calendarRange(monthKey: string): { start: string; end: string } {
+  const cells = calendarGrid(monthKey);
+  return { start: cells[0].date, end: cells[cells.length - 1].date };
 }
 
 export function describeSchedule(

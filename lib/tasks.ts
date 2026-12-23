@@ -151,26 +151,32 @@ export function subscribeCompletions(
   );
 }
 
-export function subscribeCompletionsForDates(
+export function subscribeCompletionsInRange(
   uid: string,
-  dates: string[],
+  start: string,
+  end: string,
   onData: (byDate: Record<string, Set<string>>) => void,
   onError: (error: unknown) => void,
 ) {
-  if (dates.length === 0) return () => {};
+  if (!start || !end) return () => {};
   const { db } = getFirebaseServices();
   return onSnapshot(
-    query(collection(db, "users", uid, "completions"), where("date", "in", dates)),
+    query(
+      collection(db, "users", uid, "completions"),
+      where("date", ">=", start),
+      where("date", "<=", end),
+    ),
     (snap) => {
       const byDate: Record<string, Set<string>> = {};
-      for (const date of dates) byDate[date] = new Set();
       for (const item of snap.docs) {
         const data = item.data();
         if (data.completed === false) continue;
         const date = typeof data.date === "string" ? data.date : "";
         const routineId = typeof data.routineId === "string" ? data.routineId : "";
-        if (!date || !routineId || !byDate[date]) continue;
-        byDate[date].add(routineId);
+        if (!date || !routineId) continue;
+        const current = byDate[date] ?? new Set<string>();
+        current.add(routineId);
+        byDate[date] = current;
       }
       onData(byDate);
     },
