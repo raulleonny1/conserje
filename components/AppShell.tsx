@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { BuildingView } from "@/components/BuildingView";
 import { IncidentsView } from "@/components/IncidentsView";
 import { MattersView } from "@/components/MattersView";
+import { NotesView } from "@/components/NotesView";
 import { RoutinesView } from "@/components/RoutinesView";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TodayView } from "@/components/TodayView";
@@ -88,6 +89,9 @@ export function AppShell({ user }: { user: User }) {
             </div>
             <div hidden={tab !== "rutinas"}>
               <RoutinesView uid={user.uid} />
+            </div>
+            <div hidden={tab !== "apuntes"}>
+              <NotesView uid={user.uid} />
             </div>
             <div hidden={tab !== "asuntos"}>
               <MattersView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />

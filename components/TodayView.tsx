@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
+import { RemindersPanel } from "@/components/RemindersPanel";
 import { WarningsPanel } from "@/components/WarningsPanel";
 import {
   addDays,
@@ -242,6 +243,7 @@ export function TodayView({
           {describeBuilding(building)}
         </p>
       ) : null}
+      {dateKey ? <RemindersPanel uid={uid} dateKey={dateKey} todayKey={todayKey} /> : null}
       {pendingPackages > 0 ? (
         <button
           type="button"

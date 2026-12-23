@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   where,
@@ -9,6 +10,7 @@ import {
 } from "firebase/firestore";
 import { describeBuilding, normalizeBuilding } from "@/lib/building";
 import {
+  addDays,
   combineDateTime,
   describeSchedule,
   formatSpanishDateTime,
@@ -18,17 +20,23 @@ import {
   toDateKey,
 } from "@/lib/dates";
 import { getFirebaseServices } from "@/lib/firebase";
+import { noteKey, sentence } from "@/lib/learn";
 import { normalizePhone } from "@/lib/phone";
-import type {
-  BuildingConfig,
-  Incident,
-  Matter,
-  MatterDraft,
-  NotifyChannel,
-  Routine,
-  RoutineDraft,
-  TimeSlot,
-  Warning,
+import {
+  ALL_DAYS,
+  type BuildingConfig,
+  type Habit,
+  type Incident,
+  type Matter,
+  type MatterDraft,
+  type Note,
+  type NotifyChannel,
+  type Reminder,
+  type ReminderStatus,
+  type Routine,
+  type RoutineDraft,
+  type TimeSlot,
+  type Warning,
 } from "@/lib/types";
 
 type RecordDraft = {
@@ -666,6 +674,288 @@ export async function deleteMatter(
       title: matter.recipientName,
       detail: matter.packageCode,
       refId: matter.id,
+    },
+  );
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function asNote(id: string, data: DocumentData): Note {
+  return {
+    id,
+    text: typeof data.text === "string" ? data.text : "",
+    key: typeof data.key === "string" ? data.key : "",
+    date: typeof data.date === "string" ? data.date : "",
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+  };
+}
+
+function asReminder(id: string, data: DocumentData): Reminder {
+  const status: ReminderStatus =
+    data.status === "hecho" || data.status === "no" ? data.status : "pendiente";
+  return {
+    id,
+    noteId: typeof data.noteId === "string" ? data.noteId : "",
+    text: typeof data.text === "string" ? data.text : "",
+    key: typeof data.key === "string" ? data.key : "",
+    forDate: typeof data.forDate === "string" ? data.forDate : "",
+    status,
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+  };
+}
+
+function asHabit(id: string, data: DocumentData): Habit {
+  return {
+    id,
+    key: typeof data.key === "string" ? data.key : id,
+    text: typeof data.text === "string" ? data.text : "",
+    yesDates: stringList(data.yesDates),
+    noDates: stringList(data.noDates),
+    routineId: typeof data.routineId === "string" && data.routineId ? data.routineId : null,
+    offerDismissed: data.offerDismissed === true,
+    quiet: data.quiet === true,
+  };
+}
+
+export function subscribeNotes(
+  uid: string,
+  onData: (notes: Note[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "notes"),
+    (snap) => {
+      const notes = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asNote(item.id, item.data()));
+      notes.sort((a, b) => b.createdAt - a.createdAt);
+      onData(notes);
+    },
+    (error) => onError(error),
+  );
+}
+
+export function subscribeReminders(
+  uid: string,
+  date: string,
+  onData: (reminders: Reminder[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    query(collection(db, "users", uid, "reminders"), where("forDate", "==", date)),
+    (snap) => {
+      const reminders = snap.docs.map((item) => asReminder(item.id, item.data()));
+      reminders.sort((a, b) => a.createdAt - b.createdAt);
+      onData(reminders);
+    },
+    (error) => onError(error),
+  );
+}
+
+export function subscribeHabits(
+  uid: string,
+  onData: (habits: Habit[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "habits"),
+    (snap) => {
+      onData(snap.docs.map((item) => asHabit(item.id, item.data())));
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function addNote(uid: string, text: string, date: string) {
+  const clean = text.trim().replace(/\s+/g, " ");
+  if (!clean) throw new Error("Escribe qué hiciste.");
+  if (!isDateKey(date)) throw new Error("La fecha del apunte no es válida.");
+  const key = noteKey(clean);
+  const { db } = getFirebaseServices();
+  const habitSnap = await getDoc(doc(db, "users", uid, "habits", key));
+  const habit = habitSnap.exists() ? asHabit(habitSnap.id, habitSnap.data()) : null;
+  const tomorrow = addDays(date, 1);
+  const reminderRef = doc(db, "users", uid, "reminders", `${key}_${tomorrow}`);
+  const reminderSnap = habit?.quiet || habit?.routineId ? null : await getDoc(reminderRef);
+  const noteRef = doc(collection(db, "users", uid, "notes"));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(noteRef, {
+        text: clean,
+        key,
+        date,
+        archived: false,
+        createdAt: Date.now(),
+      });
+      batch.set(
+        doc(db, "users", uid, "habits", key),
+        {
+          key,
+          text: clean,
+          yesDates: habit?.yesDates ?? [],
+          noDates: habit?.noDates ?? [],
+          routineId: habit?.routineId ?? null,
+          offerDismissed: habit?.offerDismissed ?? false,
+          quiet: habit?.quiet ?? false,
+          updatedAt: Date.now(),
+        },
+        { merge: true },
+      );
+      if (!habit?.quiet && !habit?.routineId && reminderSnap && !reminderSnap.exists()) {
+        batch.set(reminderRef, {
+          noteId: noteRef.id,
+          text: clean,
+          key,
+          forDate: tomorrow,
+          status: "pendiente",
+          createdAt: Date.now(),
+        });
+      }
+    },
+    {
+      kind: "apunte_creado",
+      summary: `Apunte: ${clean}`,
+      date,
+      title: clean,
+      detail: habit?.quiet || habit?.routineId ? "Sin recordatorio" : `Preguntar el ${tomorrow}`,
+      refId: noteRef.id,
+    },
+  );
+}
+
+export async function answerReminder(
+  uid: string,
+  reminder: Pick<Reminder, "id" | "text" | "key" | "forDate">,
+  answer: "hecho" | "no",
+) {
+  const { db } = getFirebaseServices();
+  const habitRef = doc(db, "users", uid, "habits", reminder.key);
+  const habitSnap = await getDoc(habitRef);
+  const habit = habitSnap.exists() ? asHabit(habitSnap.id, habitSnap.data()) : null;
+  const yesDates =
+    answer === "hecho"
+      ? Array.from(new Set([...(habit?.yesDates ?? []), reminder.forDate]))
+      : (habit?.yesDates ?? []);
+  const noDates =
+    answer === "no"
+      ? Array.from(new Set([...(habit?.noDates ?? []), reminder.forDate]))
+      : (habit?.noDates ?? []);
+  const quiet = (habit?.quiet ?? false) || (noDates.length >= 2 && yesDates.length === 0);
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "reminders", reminder.id), {
+        status: answer,
+        answeredAt: Date.now(),
+      });
+      batch.set(
+        habitRef,
+        {
+          key: reminder.key,
+          text: reminder.text,
+          yesDates,
+          noDates,
+          routineId: habit?.routineId ?? null,
+          offerDismissed: habit?.offerDismissed ?? false,
+          quiet,
+          updatedAt: Date.now(),
+        },
+        { merge: true },
+      );
+    },
+    {
+      kind: answer === "hecho" ? "apunte_confirmado" : "apunte_descartado",
+      summary:
+        answer === "hecho"
+          ? `Confirmado para hoy: ${reminder.text}`
+          : `No hace falta hoy: ${reminder.text}`,
+      date: reminder.forDate,
+      title: reminder.text,
+      detail: quiet ? "Deja de preguntarlo" : null,
+      refId: reminder.id,
+    },
+  );
+}
+
+export async function acceptHabitRoutine(uid: string, habit: Pick<Habit, "id" | "text" | "key">) {
+  const title = sentence(habit.text);
+  const routineId = await saveRoutine(uid, {
+    title,
+    timeSlot: null,
+    days: ALL_DAYS,
+    oneTimeDate: null,
+  });
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(
+        doc(db, "users", uid, "habits", habit.key),
+        {
+          routineId,
+          quiet: true,
+          offerDismissed: true,
+          updatedAt: Date.now(),
+        },
+        { merge: true },
+      );
+    },
+    {
+      kind: "apunte_en_rutina",
+      summary: `Apunte convertido en rutina: ${title}`,
+      date: toDateKey(new Date()),
+      title,
+      detail: "Todos los días",
+      refId: routineId,
+    },
+  );
+}
+
+export async function dismissHabitOffer(uid: string, habit: Pick<Habit, "key" | "text">) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(
+        doc(db, "users", uid, "habits", habit.key),
+        { offerDismissed: true, updatedAt: Date.now() },
+        { merge: true },
+      );
+    },
+    {
+      kind: "apunte_rutina_rechazada",
+      summary: `Sigue como apunte, sin rutina: ${habit.text}`,
+      date: toDateKey(new Date()),
+      title: habit.text,
+      detail: null,
+      refId: habit.key,
+    },
+  );
+}
+
+export async function deleteNote(uid: string, note: Pick<Note, "id" | "text" | "date">) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "notes", note.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "apunte_archivado",
+      summary: `Apunte quitado: ${note.text}`,
+      date: note.date,
+      title: note.text,
+      detail: null,
+      refId: note.id,
     },
   );
 }

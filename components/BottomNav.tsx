@@ -1,13 +1,14 @@
 "use client";
 
-import { CalendarCheck, Package, Repeat, StickyNote } from "lucide-react";
+import { CalendarCheck, NotebookPen, Package, Repeat, StickyNote } from "lucide-react";
 import type { TabId } from "@/lib/types";
 
 const TABS: { id: TabId; label: string; icon: typeof CalendarCheck }[] = [
   { id: "hoy", label: "Hoy", icon: CalendarCheck },
-  { id: "rutinas", label: "Mis Rutinas", icon: Repeat },
+  { id: "rutinas", label: "Rutinas", icon: Repeat },
+  { id: "apuntes", label: "Apuntes", icon: NotebookPen },
   { id: "asuntos", label: "Asuntos", icon: Package },
-  { id: "incidencias", label: "Incidencias", icon: StickyNote },
+  { id: "incidencias", label: "Avisos", icon: StickyNote },
 ];
 
 export function BottomNav({
@@ -32,7 +33,7 @@ export function BottomNav({
               type="button"
               onClick={() => onChange(item.id)}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold md:min-h-[4.5rem] md:text-base ${
+              className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[11px] font-semibold leading-tight md:min-h-[4.5rem] md:text-sm ${
                 active
                   ? "text-emerald-800 dark:text-emerald-300"
                   : "text-stone-700 dark:text-stone-300"

@@ -1,6 +1,8 @@
 export type TimeSlot = "manana" | "tarde";
 
-export type TabId = "hoy" | "rutinas" | "asuntos" | "incidencias";
+export type TabId = "hoy" | "rutinas" | "apuntes" | "asuntos" | "incidencias";
+
+export type ReminderStatus = "pendiente" | "hecho" | "no";
 
 export type MatterStatus = "recibido" | "entregado";
 
@@ -74,6 +76,35 @@ export type MatterDraft = {
   location: string | null;
   receivedDate: string;
   receivedTime: string;
+};
+
+export type Note = {
+  id: string;
+  text: string;
+  key: string;
+  date: string;
+  createdAt: number;
+};
+
+export type Reminder = {
+  id: string;
+  noteId: string;
+  text: string;
+  key: string;
+  forDate: string;
+  status: ReminderStatus;
+  createdAt: number;
+};
+
+export type Habit = {
+  id: string;
+  key: string;
+  text: string;
+  yesDates: string[];
+  noDates: string[];
+  routineId: string | null;
+  offerDismissed: boolean;
+  quiet: boolean;
 };
 
 export const WEEKDAYS: { label: string; day: number; name: string }[] = [
