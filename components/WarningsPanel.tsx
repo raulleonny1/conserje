@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { addWarning, deleteWarning, subscribeWarnings } from "@/lib/tasks";
@@ -9,6 +9,7 @@ import { inputClass, secondaryButtonClass } from "@/lib/styles";
 import type { Warning } from "@/lib/types";
 
 export function WarningsPanel({ uid }: { uid: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [warnings, setWarnings] = useState<Warning[] | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +29,7 @@ export function WarningsPanel({ uid }: { uid: string }) {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = draft.trim();
+    const text = (draft || inputRef.current?.value || "").trim();
     if (!text) {
       setError("Escribe una advertencia.");
       return;
@@ -68,7 +69,7 @@ export function WarningsPanel({ uid }: { uid: string }) {
       <div>
         <h2 className="text-lg font-bold">Advertencias</h2>
         <p className="text-base text-stone-700 dark:text-stone-300">
-          Las verás cada día, hasta que las quites.
+          Las verás cada día, hasta que las elimines.
         </p>
       </div>
       <ErrorNote message={error} />
@@ -95,7 +96,7 @@ export function WarningsPanel({ uid }: { uid: string }) {
                     onClick={() => remove(warning)}
                     className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
                   >
-                    Quitar
+                    Eliminar
                   </button>
                   <button
                     type="button"
@@ -111,7 +112,8 @@ export function WarningsPanel({ uid }: { uid: string }) {
                   onClick={() => setConfirmId(warning.id)}
                   className={`${secondaryButtonClass} mt-3 w-full`}
                 >
-                  Quitar
+                  <Trash2 className="size-5" />
+                  Eliminar
                 </button>
               )}
             </li>
@@ -122,9 +124,9 @@ export function WarningsPanel({ uid }: { uid: string }) {
         <label className="flex flex-col gap-2 text-base font-semibold">
           Nueva advertencia
           <input
+            ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Revisar que la puerta del garaje queda cerrada"
             className={`${inputClass} h-14`}
           />
         </label>
