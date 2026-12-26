@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building2, LogOut } from "lucide-react";
 import type { User } from "firebase/auth";
 import { signOut } from "firebase/auth";
@@ -15,12 +15,22 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { TodayView } from "@/components/TodayView";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { getFirebaseServices } from "@/lib/firebase";
+import { subscribeWorkplace } from "@/lib/tasks";
 import type { TabId } from "@/lib/types";
 
 export function AppShell({ user }: { user: User }) {
   const [tab, setTab] = useState<TabId>("hoy");
   const [buildingOpen, setBuildingOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [workplaceId, setWorkplaceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeWorkplace(
+      user.uid,
+      (session) => setWorkplaceId(session.activeId),
+      (caught) => setError(firebaseErrorMessage(caught)),
+    );
+  }, [user.uid]);
 
   async function logout() {
     setError(null);
@@ -77,10 +87,14 @@ export function AppShell({ user }: { user: User }) {
         ) : null}
       </header>
       <main className="flex-1 px-[max(1rem,env(safe-area-inset-left))] pb-32 pt-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))] md:pt-6">
-        {buildingOpen ? (
-          <BuildingView uid={user.uid} />
+        {!workplaceId ? (
+          <p className="py-6 text-center text-lg text-stone-700 dark:text-stone-300">
+            Cargando destino…
+          </p>
+        ) : buildingOpen ? (
+          <BuildingView key={workplaceId} uid={user.uid} />
         ) : (
-          <>
+          <div key={workplaceId}>
             <div hidden={tab !== "hoy"}>
               <TodayView
                 uid={user.uid}
@@ -103,7 +117,7 @@ export function AppShell({ user }: { user: User }) {
             <div hidden={tab !== "incidencias"}>
               <IncidentsView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />
             </div>
-          </>
+          </div>
         )}
       </main>
       <BottomNav

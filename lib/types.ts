@@ -19,6 +19,13 @@ export type BuildingConfig = {
   floorCount: number;
   unitsPerFloor: number;
   hasGarage: boolean;
+  hasPortals: boolean;
+};
+
+export type Workplace = {
+  id: string;
+  name: string;
+  createdAt: number;
 };
 
 export type Routine = {

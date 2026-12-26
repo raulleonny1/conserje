@@ -144,8 +144,10 @@ export function MattersView({
   function locationLabel(): string | null {
     if (!building || place === "ninguno") return null;
     if (place === "portal") return selectedPortal;
-    if (place === "vivienda" && selectedPortal && floor && unit) {
-      return `${selectedPortal} · ${floor} · Puerta ${unit}`;
+    if (place === "vivienda" && floor && unit && (selectedPortal || !building.hasPortals)) {
+      return selectedPortal
+        ? `${selectedPortal} · ${floor} · Puerta ${unit}`
+        : `${floor} · Puerta ${unit}`;
     }
     return null;
   }
@@ -175,8 +177,8 @@ export function MattersView({
       setError("Elige el portal.");
       return;
     }
-    if (place === "vivienda" && (!selectedPortal || !floor || !unit)) {
-      setError("Elige portal, piso y puerta.");
+    if (place === "vivienda" && ((building?.hasPortals && !selectedPortal) || !floor || !unit)) {
+      setError(building?.hasPortals ? "Elige portal, piso y puerta." : "Elige piso y puerta.");
       return;
     }
     const location = locationLabel();
@@ -394,17 +396,19 @@ export function MattersView({
                       setPortal((current) => current ?? portals[0] ?? null);
                     }}
                   />
-                  <Chip
-                    active={place === "portal"}
-                    label="Solo portal"
-                    onClick={() => {
-                      setPlace("portal");
-                      setPortal((current) => current ?? portals[0] ?? null);
-                    }}
-                  />
+                  {building.hasPortals ? (
+                    <Chip
+                      active={place === "portal"}
+                      label="Solo portal"
+                      onClick={() => {
+                        setPlace("portal");
+                        setPortal((current) => current ?? portals[0] ?? null);
+                      }}
+                    />
+                  ) : null}
                   <Chip active={place === "ninguno"} label="Sin ubicación" onClick={() => setPlace("ninguno")} />
                 </div>
-                {place === "portal" || place === "vivienda" ? (
+                {building.hasPortals && (place === "portal" || place === "vivienda") ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-base font-semibold">Portal</p>
                     <div className="flex flex-wrap gap-2">

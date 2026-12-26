@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -43,6 +44,7 @@ import {
   type TimeSlot,
   type Warning,
   type WorkSpan,
+  type Workplace,
 } from "@/lib/types";
 
 type RecordDraft = {
@@ -58,6 +60,83 @@ function isActive(data: DocumentData): boolean {
   return data.archived !== true;
 }
 
+type WorkplaceState = {
+  activeId: string;
+  legacyId: string;
+  workplaces: Workplace[];
+};
+
+const workplaceCache = new Map<string, WorkplaceState>();
+
+function inActiveWorkplace(uid: string, data: DocumentData): boolean {
+  const state = workplaceCache.get(uid);
+  if (!state) return false;
+  const workplaceId = typeof data.workplaceId === "string" ? data.workplaceId : state.legacyId;
+  return workplaceId === state.activeId;
+}
+
+function habitDocId(uid: string, key: string): string {
+  const state = workplaceCache.get(uid);
+  if (!state || state.activeId === state.legacyId) return key;
+  return `${state.activeId}__${key}`;
+}
+
+async function currentWorkplaceId(uid: string): Promise<string> {
+  const cached = workplaceCache.get(uid);
+  if (cached) return cached.activeId;
+  const state = await ensureWorkplace(uid);
+  return state.activeId;
+}
+
+async function ensureWorkplace(uid: string): Promise<WorkplaceState> {
+  const { db } = getFirebaseServices();
+  const sessionRef = doc(db, "users", uid, "settings", "session");
+  const session = await getDoc(sessionRef);
+  const activeId =
+    typeof session.data()?.activeWorkplaceId === "string" ? session.data()?.activeWorkplaceId : "";
+  const legacyId =
+    typeof session.data()?.legacyWorkplaceId === "string"
+      ? session.data()?.legacyWorkplaceId
+      : "principal";
+  if (activeId) {
+    const workplaces = await readWorkplaces(uid);
+    const state = { activeId, legacyId, workplaces };
+    workplaceCache.set(uid, state);
+    return state;
+  }
+  const now = Date.now();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "users", uid, "workplaces", "principal"), {
+    name: "Destino actual",
+    createdAt: now,
+  });
+  batch.set(sessionRef, {
+    activeWorkplaceId: "principal",
+    legacyWorkplaceId: "principal",
+    updatedAt: now,
+  });
+  await batch.commit();
+  const state = {
+    activeId: "principal",
+    legacyId: "principal",
+    workplaces: [{ id: "principal", name: "Destino actual", createdAt: now }],
+  };
+  workplaceCache.set(uid, state);
+  return state;
+}
+
+async function readWorkplaces(uid: string): Promise<Workplace[]> {
+  const { db } = getFirebaseServices();
+  const snap = await getDocs(collection(db, "users", uid, "workplaces"));
+  return snap.docs
+    .map((item) => ({
+      id: item.id,
+      name: typeof item.data().name === "string" ? item.data().name : "Destino",
+      createdAt: typeof item.data().createdAt === "number" ? item.data().createdAt : 0,
+    }))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
 function scheduleDetail(task: Pick<Routine, "timeSlot" | "days" | "oneTimeDate">): string {
   const slot = timeSlotLabel(task.timeSlot);
   const schedule = describeSchedule(task);
@@ -70,10 +149,12 @@ async function commitWithRecord(
   record: RecordDraft,
 ) {
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const batch = writeBatch(db);
   apply(batch);
   batch.set(doc(collection(db, "users", uid, "records")), {
     ...record,
+    workplaceId,
     createdAt: Date.now(),
   });
   await batch.commit();
@@ -120,7 +201,7 @@ export function subscribeRoutines(
     collection(db, "users", uid, "routines"),
     (snap) => {
       const routines = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asRoutine(item.id, item.data()));
       routines.sort(
         (a, b) => b.createdAt - a.createdAt || a.title.localeCompare(b.title, "es"),
@@ -148,7 +229,7 @@ export function subscribeCompletions(
       onData(
         new Set(
           snap.docs
-            .filter((item) => item.data().completed !== false)
+            .filter((item) => item.data().completed !== false && inActiveWorkplace(uid, item.data()))
             .map((item) => String(item.data().routineId ?? "")),
         ),
       );
@@ -176,7 +257,7 @@ export function subscribeCompletionsInRange(
       const byDate: Record<string, Set<string>> = {};
       for (const item of snap.docs) {
         const data = item.data();
-        if (data.completed === false) continue;
+        if (data.completed === false || !inActiveWorkplace(uid, data)) continue;
         const date = typeof data.date === "string" ? data.date : "";
         const routineId = typeof data.routineId === "string" ? data.routineId : "";
         if (!date || !routineId) continue;
@@ -197,6 +278,7 @@ export async function setTaskCompleted(
   completed: boolean,
 ) {
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(db, "users", uid, "completions", `${task.id}_${date}`);
   const now = Date.now();
   const detail = scheduleDetail(task);
@@ -204,6 +286,7 @@ export async function setTaskCompleted(
     uid,
     (batch) => {
       batch.set(ref, {
+        workplaceId,
         routineId: task.id,
         date,
         title: task.title,
@@ -272,12 +355,14 @@ export async function saveRoutine(uid: string, draft: RoutineDraft, id?: string)
     );
     return id;
   }
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(collection(db, "users", uid, "routines"));
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(ref, {
         ...payload,
+        workplaceId,
         createdAt: Date.now(),
       });
     },
@@ -327,7 +412,7 @@ export function subscribeIncidents(
     collection(db, "users", uid, "incidents"),
     (snap) => {
       const incidents = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asIncident(item.id, item.data()));
       incidents.sort((a, b) => {
         if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
@@ -344,11 +429,13 @@ export async function addIncident(uid: string, text: string, location: string | 
   if (!clean) throw new Error("Escribe un aviso.");
   const place = location?.trim() || null;
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(collection(db, "users", uid, "incidents"));
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(ref, {
+        workplaceId,
         text: clean,
         location: place,
         resolved: false,
@@ -468,7 +555,7 @@ export function subscribeWarnings(
     collection(db, "users", uid, "warnings"),
     (snap) => {
       const warnings = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asWarning(item.id, item.data()));
       warnings.sort((a, b) => a.createdAt - b.createdAt);
       onData(warnings);
@@ -481,11 +568,13 @@ export async function addWarning(uid: string, text: string) {
   const clean = text.trim();
   if (!clean) throw new Error("Escribe una advertencia.");
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(collection(db, "users", uid, "warnings"));
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(ref, {
+        workplaceId,
         text: clean,
         archived: false,
         createdAt: Date.now(),
@@ -529,27 +618,58 @@ export function subscribeBuilding(
   onError: (error: unknown) => void,
 ) {
   const { db } = getFirebaseServices();
-  return onSnapshot(
-    doc(db, "users", uid, "settings", "building"),
-    (snap) => {
-      onData(snap.exists() ? normalizeBuilding(snap.data()) : null);
-    },
-    (error) => onError(error),
-  );
+  let cancelled = false;
+  let stop = () => {};
+  void ensureWorkplace(uid)
+    .then((state) => {
+      if (cancelled) return;
+      if (state.activeId === state.legacyId) {
+        stop = onSnapshot(
+          doc(db, "users", uid, "settings", "building"),
+          (snap) => onData(snap.exists() ? normalizeBuilding(snap.data()) : null),
+          (error) => onError(error),
+        );
+        return;
+      }
+      stop = onSnapshot(
+        doc(db, "users", uid, "workplaces", state.activeId),
+        (snap) => {
+          const building = snap.data()?.building;
+          onData(building ? normalizeBuilding(building) : null);
+        },
+        (error) => onError(error),
+      );
+    })
+    .catch((error) => {
+      if (!cancelled) onError(error);
+    });
+  return () => {
+    cancelled = true;
+    stop();
+  };
 }
 
 export async function saveBuilding(uid: string, config: BuildingConfig) {
   const clean = normalizeBuilding(config);
   const { db } = getFirebaseServices();
+  const state = await ensureWorkplace(uid);
   const composition = describeBuilding(clean);
   const place = buildingPlace(clean);
   await commitWithRecord(
     uid,
     (batch) => {
-      batch.set(doc(db, "users", uid, "settings", "building"), {
-        ...clean,
-        updatedAt: Date.now(),
-      });
+      if (state.activeId === state.legacyId) {
+        batch.set(doc(db, "users", uid, "settings", "building"), {
+          ...clean,
+          updatedAt: Date.now(),
+        });
+      } else {
+        batch.set(
+          doc(db, "users", uid, "workplaces", state.activeId),
+          { building: clean, updatedAt: Date.now() },
+          { merge: true },
+        );
+      }
     },
     {
       kind: "condominio_guardado",
@@ -605,7 +725,7 @@ export function subscribeMatters(
     collection(db, "users", uid, "matters"),
     (snap) => {
       const matters = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asMatter(item.id, item.data()));
       matters.sort((a, b) => {
         if (a.status !== b.status) return a.status === "recibido" ? -1 : 1;
@@ -636,12 +756,14 @@ export async function addMatter(uid: string, draft: MatterDraft) {
   }
   const receivedAt = combineDateTime(draft.receivedDate, draft.receivedTime);
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(collection(db, "users", uid, "matters"));
   const when = formatSpanishDateTime(draft.receivedDate, draft.receivedTime);
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(ref, {
+        workplaceId,
         kind: "paquete",
         packageCode,
         companyName,
@@ -801,7 +923,7 @@ export function subscribeNotes(
     collection(db, "users", uid, "notes"),
     (snap) => {
       const notes = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asNote(item.id, item.data()));
       notes.sort((a, b) => b.createdAt - a.createdAt);
       onData(notes);
@@ -820,7 +942,9 @@ export function subscribeReminders(
   return onSnapshot(
     query(collection(db, "users", uid, "reminders"), where("forDate", "==", date)),
     (snap) => {
-      const reminders = snap.docs.map((item) => asReminder(item.id, item.data()));
+      const reminders = snap.docs
+        .filter((item) => inActiveWorkplace(uid, item.data()))
+        .map((item) => asReminder(item.id, item.data()));
       reminders.sort((a, b) => a.createdAt - b.createdAt);
       onData(reminders);
     },
@@ -837,7 +961,11 @@ export function subscribeHabits(
   return onSnapshot(
     collection(db, "users", uid, "habits"),
     (snap) => {
-      onData(snap.docs.map((item) => asHabit(item.id, item.data())));
+      onData(
+        snap.docs
+          .filter((item) => inActiveWorkplace(uid, item.data()))
+          .map((item) => asHabit(item.id, item.data())),
+      );
     },
     (error) => onError(error),
   );
@@ -849,16 +977,20 @@ export async function addNote(uid: string, text: string, date: string) {
   if (!isDateKey(date)) throw new Error("La fecha del apunte no es válida.");
   const key = noteKey(clean);
   const { db } = getFirebaseServices();
-  const habitSnap = await getDoc(doc(db, "users", uid, "habits", key));
+  const workplaceId = await currentWorkplaceId(uid);
+  const habitId = habitDocId(uid, key);
+  const habitSnap = await getDoc(doc(db, "users", uid, "habits", habitId));
   const habit = habitSnap.exists() ? asHabit(habitSnap.id, habitSnap.data()) : null;
   const tomorrow = addDays(date, 1);
-  const reminderRef = doc(db, "users", uid, "reminders", `${key}_${tomorrow}`);
+  const reminderId = habitId === key ? `${key}_${tomorrow}` : `${habitId}_${tomorrow}`;
+  const reminderRef = doc(db, "users", uid, "reminders", reminderId);
   const reminderSnap = habit?.quiet || habit?.routineId ? null : await getDoc(reminderRef);
   const noteRef = doc(collection(db, "users", uid, "notes"));
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(noteRef, {
+        workplaceId,
         text: clean,
         key,
         date,
@@ -866,8 +998,9 @@ export async function addNote(uid: string, text: string, date: string) {
         createdAt: Date.now(),
       });
       batch.set(
-        doc(db, "users", uid, "habits", key),
+        doc(db, "users", uid, "habits", habitId),
         {
+          workplaceId,
           key,
           text: clean,
           yesDates: habit?.yesDates ?? [],
@@ -881,6 +1014,7 @@ export async function addNote(uid: string, text: string, date: string) {
       );
       if (!habit?.quiet && !habit?.routineId && reminderSnap && !reminderSnap.exists()) {
         batch.set(reminderRef, {
+          workplaceId,
           noteId: noteRef.id,
           text: clean,
           key,
@@ -907,7 +1041,8 @@ export async function answerReminder(
   answer: "hecho" | "no",
 ) {
   const { db } = getFirebaseServices();
-  const habitRef = doc(db, "users", uid, "habits", reminder.key);
+  await currentWorkplaceId(uid);
+  const habitRef = doc(db, "users", uid, "habits", habitDocId(uid, reminder.key));
   const habitSnap = await getDoc(habitRef);
   const habit = habitSnap.exists() ? asHabit(habitSnap.id, habitSnap.data()) : null;
   const yesDates =
@@ -929,6 +1064,7 @@ export async function answerReminder(
       batch.set(
         habitRef,
         {
+          workplaceId: workplaceCache.get(uid)?.activeId,
           key: reminder.key,
           text: reminder.text,
           yesDates,
@@ -968,7 +1104,7 @@ export async function acceptHabitRoutine(uid: string, habit: Pick<Habit, "id" | 
     uid,
     (batch) => {
       batch.set(
-        doc(db, "users", uid, "habits", habit.key),
+        doc(db, "users", uid, "habits", habitDocId(uid, habit.key)),
         {
           routineId,
           quiet: true,
@@ -995,7 +1131,7 @@ export async function dismissHabitOffer(uid: string, habit: Pick<Habit, "key" | 
     uid,
     (batch) => {
       batch.set(
-        doc(db, "users", uid, "habits", habit.key),
+        doc(db, "users", uid, "habits", habitDocId(uid, habit.key)),
         { offerDismissed: true, updatedAt: Date.now() },
         { merge: true },
       );
@@ -1039,7 +1175,7 @@ export function subscribeGuides(
     collection(db, "users", uid, "guides"),
     (snap) => {
       const guides = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asGuide(item.id, item.data()));
       guides.sort((a, b) => a.title.localeCompare(b.title, "es") || b.updatedAt - a.updatedAt);
       onData(guides);
@@ -1053,6 +1189,7 @@ export async function saveGuide(uid: string, draft: GuideDraft, id?: string) {
   const { db } = getFirebaseServices();
   const ref = id ? doc(db, "users", uid, "guides", id) : doc(collection(db, "users", uid, "guides"));
   const now = Date.now();
+  const workplaceId = id ? null : await currentWorkplaceId(uid);
   await commitWithRecord(
     uid,
     (batch) => {
@@ -1064,6 +1201,7 @@ export async function saveGuide(uid: string, draft: GuideDraft, id?: string) {
         });
       } else {
         batch.set(ref, {
+          workplaceId,
           title: clean.title,
           body: clean.body,
           archived: false,
@@ -1124,7 +1262,7 @@ export function subscribeShifts(
     collection(db, "users", uid, "shifts"),
     (snap) => {
       const spans = snap.docs
-        .filter((item) => isActive(item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
         .map((item) => asShift(item.id, item.data()))
         .filter((item) => item.date && item.startAt > 0);
       spans.sort((a, b) => a.startAt - b.startAt);
@@ -1138,8 +1276,8 @@ async function activeShifts(uid: string): Promise<WorkSpan[]> {
   const { db } = getFirebaseServices();
   const snap = await getDocs(collection(db, "users", uid, "shifts"));
   return snap.docs
-    .filter((item) => isActive(item.data()))
-    .map((item) => asShift(item.id, item.data()))
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
+        .map((item) => asShift(item.id, item.data()))
     .filter((item) => item.date && item.startAt > 0);
 }
 
@@ -1168,12 +1306,14 @@ export async function clockIn(uid: string) {
     throw new Error("Ya has entrado. Pulsa Salir cuando termines.");
   }
   const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
   const ref = doc(collection(db, "users", uid, "shifts"));
   const date = toDateKey(new Date(now));
   await commitWithRecord(
     uid,
     (batch) => {
       batch.set(ref, {
+        workplaceId,
         date,
         startAt: now,
         endAt: null,
@@ -1230,6 +1370,7 @@ export async function saveShift(
   const date = toDateKey(new Date(draft.startAt));
   const { db } = getFirebaseServices();
   const ref = id ? doc(db, "users", uid, "shifts", id) : doc(collection(db, "users", uid, "shifts"));
+  const workplaceId = id ? null : await currentWorkplaceId(uid);
   const detail = draft.endAt
     ? `${formatClockValue(draft.startAt)}–${formatClockValue(draft.endAt)}`
     : `${formatClockValue(draft.startAt)} · dentro`;
@@ -1245,6 +1386,7 @@ export async function saveShift(
         });
       } else {
         batch.set(ref, {
+          workplaceId,
           date,
           startAt: draft.startAt,
           endAt: draft.endAt,
@@ -1309,4 +1451,137 @@ export async function deleteNote(uid: string, note: Pick<Note, "id" | "text" | "
       refId: note.id,
     },
   );
+}
+
+export type WorkplaceSession = {
+  activeId: string;
+  legacyId: string;
+  workplaces: Workplace[];
+};
+
+export function subscribeWorkplace(
+  uid: string,
+  onData: (session: WorkplaceSession) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  let cancelled = false;
+  let stopSession = () => {};
+  let stopPlaces = () => {};
+  const publish = async () => {
+    const session = await getDoc(doc(db, "users", uid, "settings", "session"));
+    const workplaces = await readWorkplaces(uid);
+    const activeId =
+      typeof session.data()?.activeWorkplaceId === "string"
+        ? session.data()?.activeWorkplaceId
+        : workplaces[0]?.id ?? "principal";
+    const legacyId =
+      typeof session.data()?.legacyWorkplaceId === "string"
+        ? session.data()?.legacyWorkplaceId
+        : "principal";
+    const state = { activeId, legacyId, workplaces };
+    workplaceCache.set(uid, state);
+    if (!cancelled) onData(state);
+  };
+  void ensureWorkplace(uid)
+    .then(() => {
+      if (cancelled) return;
+      stopSession = onSnapshot(
+        doc(db, "users", uid, "settings", "session"),
+        () => {
+          void publish().catch(onError);
+        },
+        (error) => onError(error),
+      );
+      stopPlaces = onSnapshot(
+        collection(db, "users", uid, "workplaces"),
+        () => {
+          void publish().catch(onError);
+        },
+        (error) => onError(error),
+      );
+    })
+    .catch((error) => {
+      if (!cancelled) onError(error);
+    });
+  return () => {
+    cancelled = true;
+    stopSession();
+    stopPlaces();
+  };
+}
+
+export async function createWorkplace(uid: string, name: string) {
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!clean) throw new Error("Escribe el nombre del nuevo destino.");
+  const { db } = getFirebaseServices();
+  await ensureWorkplace(uid);
+  const ref = doc(collection(db, "users", uid, "workplaces"));
+  const now = Date.now();
+  const batch = writeBatch(db);
+  batch.set(ref, { name: clean, createdAt: now, building: null });
+  batch.set(
+    doc(db, "users", uid, "settings", "session"),
+    { activeWorkplaceId: ref.id, updatedAt: now },
+    { merge: true },
+  );
+  await batch.commit();
+  const workplaces = await readWorkplaces(uid);
+  const legacyId = workplaceCache.get(uid)?.legacyId ?? "principal";
+  workplaceCache.set(uid, { activeId: ref.id, legacyId, workplaces });
+  return ref.id;
+}
+
+export async function switchWorkplace(uid: string, workplaceId: string) {
+  const { db } = getFirebaseServices();
+  const state = await ensureWorkplace(uid);
+  if (!state.workplaces.some((item) => item.id === workplaceId)) {
+    throw new Error("Ese destino no existe.");
+  }
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, "users", uid, "settings", "session"),
+    { activeWorkplaceId: workplaceId, updatedAt: Date.now() },
+    { merge: true },
+  );
+  await batch.commit();
+  workplaceCache.set(uid, { ...state, activeId: workplaceId });
+}
+
+const WIPE_COLLECTIONS = [
+  "routines",
+  "completions",
+  "incidents",
+  "warnings",
+  "matters",
+  "notes",
+  "reminders",
+  "habits",
+  "guides",
+  "shifts",
+  "records",
+  "workplaces",
+] as const;
+
+async function deleteCollection(uid: string, name: string) {
+  const { db } = getFirebaseServices();
+  const snap = await getDocs(collection(db, "users", uid, name));
+  for (let index = 0; index < snap.docs.length; index += 400) {
+    const batch = writeBatch(db);
+    for (const item of snap.docs.slice(index, index + 400)) {
+      batch.delete(item.ref);
+    }
+    await batch.commit();
+  }
+}
+
+export async function wipeAllData(uid: string) {
+  const { db } = getFirebaseServices();
+  for (const name of WIPE_COLLECTIONS) {
+    await deleteCollection(uid, name);
+  }
+  await deleteDoc(doc(db, "users", uid, "settings", "building"));
+  await deleteDoc(doc(db, "users", uid, "settings", "session"));
+  workplaceCache.delete(uid);
+  await ensureWorkplace(uid);
 }

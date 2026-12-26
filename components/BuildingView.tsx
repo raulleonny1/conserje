@@ -12,9 +12,21 @@ import {
   unitLabels,
 } from "@/lib/building";
 import { firebaseErrorMessage } from "@/lib/errors";
-import { saveBuilding, subscribeBuilding } from "@/lib/tasks";
+import {
+  createWorkplace,
+  saveBuilding,
+  subscribeBuilding,
+  subscribeWorkplace,
+  switchWorkplace,
+  wipeAllData,
+} from "@/lib/tasks";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
-import type { BuildingConfig, NamingStyle } from "@/lib/types";
+import type { BuildingConfig, NamingStyle, Workplace } from "@/lib/types";
+
+function actionError(caught: unknown): string {
+  if (caught instanceof Error && !("code" in caught) && caught.message) return caught.message;
+  return firebaseErrorMessage(caught);
+}
 
 function ChoiceButton({
   active,
@@ -90,18 +102,33 @@ export function BuildingView({ uid }: { uid: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
+  const [workplaces, setWorkplaces] = useState<Workplace[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [destinationName, setDestinationName] = useState("");
+  const [confirmWipe, setConfirmWipe] = useState(false);
 
   useEffect(() => {
     return subscribeBuilding(
       uid,
       (config) => {
         setSaved(config);
-        if (config) setDraft(config);
+        setDraft(config ?? DEFAULT_BUILDING);
       },
       (caught) => {
-        setError(firebaseErrorMessage(caught));
+        setError(actionError(caught));
         setSaved((current) => current ?? null);
       },
+    );
+  }, [uid]);
+
+  useEffect(() => {
+    return subscribeWorkplace(
+      uid,
+      (session) => {
+        setWorkplaces(session.workplaces);
+        setActiveId(session.activeId);
+      },
+      (caught) => setError(actionError(caught)),
     );
   }, [uid]);
 
@@ -117,7 +144,54 @@ export function BuildingView({ uid }: { uid: string }) {
       await saveBuilding(uid, draft);
       setSavedNote(true);
     } catch (caught) {
-      setError(firebaseErrorMessage(caught));
+      setError(actionError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCreateDestination() {
+    setError(null);
+    setBusy(true);
+    try {
+      await createWorkplace(uid, destinationName);
+      setDestinationName("");
+      setSavedNote(false);
+      setConfirmWipe(false);
+    } catch (caught) {
+      setError(actionError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSwitch(workplaceId: string) {
+    if (workplaceId === activeId) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await switchWorkplace(uid, workplaceId);
+      setSavedNote(false);
+      setConfirmWipe(false);
+    } catch (caught) {
+      setError(actionError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onWipe() {
+    setError(null);
+    setBusy(true);
+    try {
+      await wipeAllData(uid);
+      setDraft(DEFAULT_BUILDING);
+      setSaved(null);
+      setDestinationName("");
+      setConfirmWipe(false);
+      setSavedNote(false);
+    } catch (caught) {
+      setError(actionError(caught));
     } finally {
       setBusy(false);
     }
@@ -156,7 +230,6 @@ export function BuildingView({ uid }: { uid: string }) {
                 value={draft.name}
                 maxLength={BUILDING_TEXT_LIMITS.name}
                 onChange={(event) => update("name", event.target.value)}
-                placeholder="Residencial Los Olivos"
                 className={`${inputClass} h-14`}
               />
             </label>
@@ -166,31 +239,49 @@ export function BuildingView({ uid }: { uid: string }) {
                 value={draft.address}
                 maxLength={BUILDING_TEXT_LIMITS.address}
                 onChange={(event) => update("address", event.target.value)}
-                placeholder="Calle Mayor 12, Madrid"
                 autoComplete="street-address"
                 className={`${inputClass} h-14`}
               />
             </label>
             <fieldset className="flex flex-col gap-2">
-              <legend className="text-base font-semibold">Los portales se nombran con</legend>
+              <legend className="text-base font-semibold">¿El condominio tiene portales?</legend>
               <div className="grid grid-cols-2 gap-2">
-                {(["numeros", "letras"] as NamingStyle[]).map((style) => (
-                  <ChoiceButton
-                    key={style}
-                    active={draft.portalNaming === style}
-                    label={style === "numeros" ? "Números" : "Letras"}
-                    onClick={() => update("portalNaming", style)}
-                  />
-                ))}
+                <ChoiceButton
+                  active={draft.hasPortals}
+                  label="Sí"
+                  onClick={() => update("hasPortals", true)}
+                />
+                <ChoiceButton
+                  active={!draft.hasPortals}
+                  label="No"
+                  onClick={() => update("hasPortals", false)}
+                />
               </div>
             </fieldset>
-            <CountField
-              label="Número de portales"
-              value={draft.portalCount}
-              min={BUILDING_LIMITS.portals.min}
-              max={BUILDING_LIMITS.portals.max}
-              onChange={(value) => update("portalCount", value)}
-            />
+            {draft.hasPortals ? (
+              <>
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="text-base font-semibold">Los portales se nombran con</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["numeros", "letras"] as NamingStyle[]).map((style) => (
+                      <ChoiceButton
+                        key={style}
+                        active={draft.portalNaming === style}
+                        label={style === "numeros" ? "Números" : "Letras"}
+                        onClick={() => update("portalNaming", style)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+                <CountField
+                  label="Número de portales"
+                  value={draft.portalCount}
+                  min={BUILDING_LIMITS.portals.min}
+                  max={BUILDING_LIMITS.portals.max}
+                  onChange={(value) => update("portalCount", value)}
+                />
+              </>
+            ) : null}
             <fieldset className="flex flex-col gap-2">
               <legend className="text-base font-semibold">Las viviendas se nombran con</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -205,7 +296,7 @@ export function BuildingView({ uid }: { uid: string }) {
               </div>
             </fieldset>
             <CountField
-              label="Plantas por portal"
+              label={draft.hasPortals ? "Plantas por portal" : "Plantas"}
               value={draft.floorCount}
               min={BUILDING_LIMITS.floors.min}
               max={BUILDING_LIMITS.floors.max}
@@ -253,7 +344,9 @@ export function BuildingView({ uid }: { uid: string }) {
             <p className="text-base text-stone-700 dark:text-stone-300">{describeBuilding(draft)}</p>
             <div>
               <p className="text-base font-semibold">Portales</p>
-              <p className="mt-1 text-base text-stone-700 dark:text-stone-300">{portals.join(" · ")}</p>
+              <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
+                {draft.hasPortals ? portals.join(" · ") : "Este condominio no tiene portales."}
+              </p>
             </div>
             <div>
               <p className="text-base font-semibold">Plantas</p>
@@ -269,6 +362,86 @@ export function BuildingView({ uid }: { uid: string }) {
           </div>
         </div>
       )}
+      <section className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 bg-white p-4 dark:border-stone-600 dark:bg-stone-900">
+        <h2 className="text-xl font-bold">Destinos de labor</h2>
+        <p className="text-base text-stone-700 dark:text-stone-300">
+          Cada destino guarda su propio condominio, rutinas, avisos y jornada.
+        </p>
+        <div className="flex flex-col gap-2">
+          {workplaces.map((workplace) => (
+            <button
+              key={workplace.id}
+              type="button"
+              disabled={busy}
+              onClick={() => void onSwitch(workplace.id)}
+              className={`min-h-14 rounded-2xl border-2 px-4 text-left text-lg font-semibold ${
+                workplace.id === activeId
+                  ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-950"
+                  : "border-stone-400 bg-white text-stone-950 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
+              }`}
+            >
+              {workplace.name}
+              {workplace.id === activeId ? " · actual" : ""}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-col gap-2 text-base font-semibold">
+          Nuevo destino de labor
+          <input
+            value={destinationName}
+            maxLength={80}
+            onChange={(event) => setDestinationName(event.target.value)}
+            className={`${inputClass} h-14`}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onCreateDestination()}
+          className={primaryButtonClass}
+        >
+          Crear nuevo destino
+        </button>
+      </section>
+      <section className="flex flex-col gap-3 rounded-2xl border-2 border-red-300 bg-white p-4 dark:border-red-800 dark:bg-stone-900">
+        <h2 className="text-xl font-bold">Borrar toda la información</h2>
+        <p className="text-base text-stone-700 dark:text-stone-300">
+          Se eliminan rutinas, avisos, asuntos, apuntes, guías, jornadas y destinos. Después puedes
+          configurar un condominio nuevo.
+        </p>
+        {confirmWipe ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-base font-semibold text-red-800 dark:text-red-200">
+              Esta acción no se puede deshacer.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onWipe()}
+              className="flex h-14 w-full items-center justify-center rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50"
+            >
+              {busy ? "Borrando…" : "Sí, borrar todo"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmWipe(false)}
+              className={`${secondaryButtonClass} w-full`}
+            >
+              Cancelar
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmWipe(true)}
+            className="flex h-14 w-full items-center justify-center rounded-2xl border-2 border-red-700 text-lg font-semibold text-red-800 dark:border-red-400 dark:text-red-200"
+          >
+            Eliminar toda la información
+          </button>
+        )}
+      </section>
     </section>
   );
 }

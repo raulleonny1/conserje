@@ -9,6 +9,7 @@ export const DEFAULT_BUILDING: BuildingConfig = {
   floorCount: 4,
   unitsPerFloor: 2,
   hasGarage: false,
+  hasPortals: true,
 };
 
 export const BUILDING_TEXT_LIMITS = {
@@ -33,6 +34,7 @@ export function namingLabel(index: number, style: NamingStyle): string {
 }
 
 export function portalLabels(config: BuildingConfig): string[] {
+  if (!config.hasPortals) return [];
   return Array.from({ length: config.portalCount }, (_, index) => {
     return `Portal ${namingLabel(index, config.portalNaming)}`;
   });
@@ -48,8 +50,8 @@ export function unitLabels(config: BuildingConfig): string[] {
   });
 }
 
-export function dwellingLabel(portal: string, floor: string, unit: string): string {
-  return `${portal} · ${floor} · ${unit}`;
+export function dwellingLabel(portal: string | null, floor: string, unit: string): string {
+  return portal ? `${portal} · ${floor} · ${unit}` : `${floor} · ${unit}`;
 }
 
 export function buildingPlace(config: Pick<BuildingConfig, "name" | "address">): string | null {
@@ -62,8 +64,11 @@ export function buildingPlace(config: Pick<BuildingConfig, "name" | "address">):
 export function describeBuilding(config: BuildingConfig): string {
   const portals = portalLabels(config);
   const units = unitLabels(config);
-  const portalText =
-    portals.length === 1 ? portals[0] : `${portals[0]} a ${portals[portals.length - 1]}`;
+  const portalText = !config.hasPortals
+    ? "Sin portales"
+    : portals.length === 1
+      ? portals[0]
+      : `${portals[0]} a ${portals[portals.length - 1]}`;
   const unitText =
     units.length === 1 ? units[0] : `${units[0]} a ${units[units.length - 1]}`;
   const garage = config.hasGarage ? "con garaje" : "sin garaje";
@@ -99,5 +104,6 @@ export function normalizeBuilding(input: Partial<BuildingConfig> | null | undefi
       BUILDING_LIMITS.units.max,
     ),
     hasGarage: input?.hasGarage === true,
+    hasPortals: input?.hasPortals !== false,
   };
 }

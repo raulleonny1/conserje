@@ -92,25 +92,38 @@ function placeFromLocation(
       keepLocation: null,
     };
   }
+  if (parts.length === 2 && floors.includes(parts[0]) && units.includes(parts[1])) {
+    return {
+      place: "vivienda",
+      portal: null,
+      floor: parts[0],
+      unit: parts[1],
+      keepLocation: null,
+    };
+  }
   return { ...EMPTY_PLACE, keepLocation: location };
 }
 
-function locationFromPlace(draft: PlaceDraft, building: BuildingConfig | null): string | null {
+function locationFromPlace(
+  draft: PlaceDraft,
+  building: BuildingConfig | null,
+  portals: string[],
+): string | null {
   if (draft.keepLocation && draft.place === "ninguno") return draft.keepLocation;
   if (!building || draft.place === "ninguno") return null;
   if (draft.place === "comun") return "Zona común";
   if (draft.place === "garaje") return "Garaje";
   if (draft.place === "portal") return draft.portal;
-  if (draft.place === "vivienda" && draft.portal && draft.floor && draft.unit) {
+  if (draft.place === "vivienda" && draft.floor && draft.unit && (draft.portal || portals.length === 0)) {
     return dwellingLabel(draft.portal, draft.floor, draft.unit);
   }
   return null;
 }
 
-function placeError(draft: PlaceDraft): string | null {
+function placeError(draft: PlaceDraft, hasPortals: boolean): string | null {
   if (draft.place === "portal" && !draft.portal) return "Elige el portal.";
-  if (draft.place === "vivienda" && (!draft.portal || !draft.floor || !draft.unit)) {
-    return "Elige portal, planta y vivienda.";
+  if (draft.place === "vivienda" && ((hasPortals && !draft.portal) || !draft.floor || !draft.unit)) {
+    return hasPortals ? "Elige portal, planta y vivienda." : "Elige planta y vivienda.";
   }
   return null;
 }
@@ -169,22 +182,24 @@ function PlacePicker({
             })
           }
         />
-        <Chip
-          active={draft.place === "portal"}
-          label="Portal"
-          onClick={() =>
-            choose({
-              place: "portal",
-              portal: draft.portal ?? portals[0] ?? null,
-            })
-          }
-        />
+        {building.hasPortals ? (
+          <Chip
+            active={draft.place === "portal"}
+            label="Portal"
+            onClick={() =>
+              choose({
+                place: "portal",
+                portal: draft.portal ?? portals[0] ?? null,
+              })
+            }
+          />
+        ) : null}
         {building.hasGarage ? (
           <Chip active={draft.place === "garaje"} label="Garaje" onClick={() => choose({ place: "garaje" })} />
         ) : null}
         <Chip active={draft.place === "comun"} label="Zona común" onClick={() => choose({ place: "comun" })} />
       </div>
-      {draft.place === "portal" || draft.place === "vivienda" ? (
+      {building.hasPortals && (draft.place === "portal" || draft.place === "vivienda") ? (
         <div className="flex flex-col gap-2">
           <p className="text-base font-semibold">Portal</p>
           <div className="flex flex-wrap gap-2">
@@ -299,12 +314,12 @@ export function IncidentsView({
       setError("Escribe un aviso.");
       return;
     }
-    const invalid = placeError(place);
+    const invalid = placeError(place, Boolean(building?.hasPortals));
     if (invalid) {
       setError(invalid);
       return;
     }
-    const location = locationFromPlace(place, building ?? null);
+    const location = locationFromPlace(place, building ?? null, portals);
     setError(null);
     setDraft("");
     setPlace(EMPTY_PLACE);
@@ -326,7 +341,7 @@ export function IncidentsView({
       setError("Escribe un aviso.");
       return;
     }
-    const invalid = placeError(editPlace);
+    const invalid = placeError(editPlace, Boolean(building?.hasPortals));
     if (invalid) {
       setError(invalid);
       return;
@@ -334,7 +349,7 @@ export function IncidentsView({
     setError(null);
     setBusy(true);
     try {
-      await updateIncident(uid, incident, text, locationFromPlace(editPlace, building ?? null));
+      await updateIncident(uid, incident, text, locationFromPlace(editPlace, building ?? null, portals));
       cancelEdit();
     } catch (caught) {
       setError(
