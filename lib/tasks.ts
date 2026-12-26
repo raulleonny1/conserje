@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   where,
@@ -10,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { buildingPlace, describeBuilding, normalizeBuilding } from "@/lib/building";
 import { GUIDE_LIMITS } from "@/lib/guides";
+import { MAX_SPAN_MS, spansOverlap } from "@/lib/hours";
 import {
   addDays,
   combineDateTime,
@@ -40,6 +42,7 @@ import {
   type RoutineDraft,
   type TimeSlot,
   type Warning,
+  type WorkSpan,
 } from "@/lib/types";
 
 type RecordDraft = {
@@ -1100,6 +1103,191 @@ export async function deleteGuide(uid: string, guide: Pick<Guide, "id" | "title"
       refId: guide.id,
     },
   );
+}
+
+function asShift(id: string, data: DocumentData): WorkSpan {
+  return {
+    id,
+    date: typeof data.date === "string" ? data.date : "",
+    startAt: typeof data.startAt === "number" ? data.startAt : 0,
+    endAt: typeof data.endAt === "number" ? data.endAt : null,
+  };
+}
+
+export function subscribeShifts(
+  uid: string,
+  onData: (spans: WorkSpan[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "shifts"),
+    (snap) => {
+      const spans = snap.docs
+        .filter((item) => isActive(item.data()))
+        .map((item) => asShift(item.id, item.data()))
+        .filter((item) => item.date && item.startAt > 0);
+      spans.sort((a, b) => a.startAt - b.startAt);
+      onData(spans);
+    },
+    (error) => onError(error),
+  );
+}
+
+async function activeShifts(uid: string): Promise<WorkSpan[]> {
+  const { db } = getFirebaseServices();
+  const snap = await getDocs(collection(db, "users", uid, "shifts"));
+  return snap.docs
+    .filter((item) => isActive(item.data()))
+    .map((item) => asShift(item.id, item.data()))
+    .filter((item) => item.date && item.startAt > 0);
+}
+
+function assertSpanTimes(startAt: number, endAt: number | null, now: number) {
+  if (!Number.isFinite(startAt) || startAt <= 0) throw new Error("Escribe la hora de entrada.");
+  if (startAt > now + 2 * 60 * 1000) throw new Error("La entrada no puede ser una hora futura.");
+  if (endAt === null) return;
+  if (!Number.isFinite(endAt) || endAt <= startAt) {
+    throw new Error("La salida tiene que ser después de la entrada.");
+  }
+  if (endAt > now + 2 * 60 * 1000) throw new Error("La salida no puede ser una hora futura.");
+  if (endAt - startAt > MAX_SPAN_MS) throw new Error("La jornada no puede durar más de 36 horas.");
+}
+
+function assertNoOverlap(spans: WorkSpan[], startAt: number, endAt: number | null, now: number, ignoreId?: string) {
+  const clash = spans.some(
+    (span) => span.id !== ignoreId && spansOverlap(startAt, endAt, span, now),
+  );
+  if (clash) throw new Error("Ese horario se cruza con otra jornada.");
+}
+
+export async function clockIn(uid: string) {
+  const now = Date.now();
+  const spans = await activeShifts(uid);
+  if (spans.some((span) => span.endAt === null)) {
+    throw new Error("Ya has entrado. Pulsa Salir cuando termines.");
+  }
+  const { db } = getFirebaseServices();
+  const ref = doc(collection(db, "users", uid, "shifts"));
+  const date = toDateKey(new Date(now));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        date,
+        startAt: now,
+        endAt: null,
+        archived: false,
+        createdAt: now,
+      });
+    },
+    {
+      kind: "jornada_entrada",
+      summary: `Entrada: ${formatSpanishDateTime(date, formatClockValue(now))}`,
+      date,
+      title: "Entrada",
+      detail: formatClockValue(now),
+      refId: ref.id,
+    },
+  );
+}
+
+export async function clockOut(uid: string, span: Pick<WorkSpan, "id" | "date" | "startAt">) {
+  const now = Date.now();
+  if (now <= span.startAt) throw new Error("La salida tiene que ser después de la entrada.");
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "shifts", span.id), {
+        endAt: now,
+        updatedAt: now,
+      });
+    },
+    {
+      kind: "jornada_salida",
+      summary: `Salida: ${formatSpanishDateTime(toDateKey(new Date(now)), formatClockValue(now))}`,
+      date: span.date,
+      title: "Salida",
+      detail: formatClockValue(now),
+      refId: span.id,
+    },
+  );
+}
+
+export async function saveShift(
+  uid: string,
+  draft: { startAt: number; endAt: number | null },
+  id?: string,
+) {
+  const now = Date.now();
+  assertSpanTimes(draft.startAt, draft.endAt, now);
+  const spans = await activeShifts(uid);
+  if (draft.endAt === null && spans.some((span) => span.endAt === null && span.id !== id)) {
+    throw new Error("Ya hay una jornada abierta. Ciérrala antes de dejar otra sin salida.");
+  }
+  assertNoOverlap(spans, draft.startAt, draft.endAt, now, id);
+  const date = toDateKey(new Date(draft.startAt));
+  const { db } = getFirebaseServices();
+  const ref = id ? doc(db, "users", uid, "shifts", id) : doc(collection(db, "users", uid, "shifts"));
+  const detail = draft.endAt
+    ? `${formatClockValue(draft.startAt)}–${formatClockValue(draft.endAt)}`
+    : `${formatClockValue(draft.startAt)} · dentro`;
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      if (id) {
+        batch.update(ref, {
+          date,
+          startAt: draft.startAt,
+          endAt: draft.endAt,
+          updatedAt: now,
+        });
+      } else {
+        batch.set(ref, {
+          date,
+          startAt: draft.startAt,
+          endAt: draft.endAt,
+          archived: false,
+          createdAt: now,
+        });
+      }
+    },
+    {
+      kind: id ? "jornada_editada" : "jornada_creada",
+      summary: id ? `Jornada editada: ${detail}` : `Jornada apuntada: ${detail}`,
+      date,
+      title: "Jornada",
+      detail,
+      refId: ref.id,
+    },
+  );
+}
+
+export async function deleteShift(uid: string, span: WorkSpan) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "shifts", span.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "jornada_archivada",
+      summary: `Jornada quitada: ${formatClockValue(span.startAt)}`,
+      date: span.date,
+      title: "Jornada",
+      detail: span.endAt ? formatClockValue(span.endAt) : null,
+      refId: span.id,
+    },
+  );
+}
+
+function formatClockValue(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 export async function deleteNote(uid: string, note: Pick<Note, "id" | "text" | "date">) {

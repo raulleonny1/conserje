@@ -9,6 +9,7 @@ import {
   isDueOn,
   monthKeyFromDateKey,
 } from "@/lib/dates";
+import { formatDuration, monthMinutes } from "@/lib/hours";
 import { WEEKDAYS, type Routine } from "@/lib/types";
 
 export function TaskCalendar({
@@ -16,6 +17,7 @@ export function TaskCalendar({
   todayKey,
   routines,
   byDate,
+  minutesByDate,
   onMonthChange,
   onSelectDate,
 }: {
@@ -23,6 +25,7 @@ export function TaskCalendar({
   todayKey: string;
   routines: Routine[] | null;
   byDate: Record<string, Set<string>> | null;
+  minutesByDate: Record<string, number> | null;
   onMonthChange: (monthKey: string) => void;
   onSelectDate: (dateKey: string) => void;
 }) {
@@ -57,6 +60,11 @@ export function TaskCalendar({
           <ChevronRight className="size-6" />
         </button>
       </div>
+      {minutesByDate ? (
+        <p className="text-center text-base font-semibold text-stone-800 dark:text-stone-200">
+          Jornada del mes: {formatDuration(monthMinutes(minutesByDate, monthKey))}
+        </p>
+      ) : null}
       {monthKey !== currentMonth ? (
         <button
           type="button"
@@ -84,6 +92,8 @@ export function TaskCalendar({
               : null;
           const ready = done === tasks.length && tasks.length > 0;
           const isToday = cell.date === todayKey;
+          const minutes = minutesByDate?.[cell.date] ?? 0;
+          const hoursLabel = minutes > 0 ? formatDuration(minutes) : "";
           const label = [
             formatSpanishDate(cell.date),
             tasks.length === 0
@@ -93,7 +103,10 @@ export function TaskCalendar({
                 : ready
                   ? "todo listo"
                   : `${done} de ${tasks.length} completadas`,
-          ].join(". ");
+            hoursLabel ? `jornada ${hoursLabel}` : "",
+          ]
+            .filter(Boolean)
+            .join(". ");
 
           return (
             <button
@@ -129,6 +142,11 @@ export function TaskCalendar({
               ) : (
                 <span className="mt-1 hidden h-4 md:block" />
               )}
+              {hoursLabel ? (
+                <span className="mt-0.5 text-[10px] font-semibold leading-none md:text-xs">
+                  {hoursLabel}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -139,7 +157,7 @@ export function TaskCalendar({
         </p>
       ) : (
         <p className="text-base text-stone-700 dark:text-stone-300">
-          Pulsa un día para ver el checklist.
+          Pulsa un día para ver el checklist y la jornada.
         </p>
       )}
     </div>

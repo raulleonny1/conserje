@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { DayChecklist } from "@/components/DayChecklist";
 import { ErrorNote } from "@/components/ErrorNote";
+import { HoursPanel, useShiftMinutes } from "@/components/HoursPanel";
 import { RemindersPanel } from "@/components/RemindersPanel";
 import { TaskCalendar } from "@/components/TaskCalendar";
 import { WarningsPanel } from "@/components/WarningsPanel";
 import { buildingPlace, describeBuilding } from "@/lib/building";
 import { calendarRange, formatSpanishDate, monthKeyFromDateKey } from "@/lib/dates";
 import { firebaseErrorMessage } from "@/lib/errors";
+import { minutesByDate } from "@/lib/hours";
 import {
   subscribeBuilding,
   subscribeCompletionsInRange,
@@ -38,6 +40,8 @@ export function TodayView({
   const [error, setError] = useState<string | null>(null);
   const [building, setBuilding] = useState<BuildingConfig | null | undefined>(undefined);
   const [pendingPackages, setPendingPackages] = useState(0);
+  const shifts = useShiftMinutes(uid);
+  const shiftMinutes = shifts.spans ? minutesByDate(shifts.spans, shifts.now) : null;
 
   const monthKey = monthOverride ?? (todayKey ? monthKeyFromDateKey(todayKey) : "");
   const range = monthKey ? calendarRange(monthKey) : null;
@@ -142,6 +146,9 @@ export function TodayView({
           </p>
         </div>
       ) : null}
+      {todayKey ? (
+        <HoursPanel uid={uid} dateKey={todayKey} todayKey={todayKey} allowClock />
+      ) : null}
       {todayKey ? <RemindersPanel uid={uid} dateKey={todayKey} todayKey={todayKey} /> : null}
       {pendingPackages > 0 ? (
         <button
@@ -174,6 +181,7 @@ export function TodayView({
               todayKey={todayKey}
               routines={routines}
               byDate={byDate}
+              minutesByDate={shiftMinutes}
               onMonthChange={(next) =>
                 setMonthOverride(next === monthKeyFromDateKey(todayKey) ? null : next)
               }

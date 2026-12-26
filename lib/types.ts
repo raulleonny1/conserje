@@ -51,6 +51,13 @@ export type Warning = {
   createdAt: number;
 };
 
+export type WorkSpan = {
+  id: string;
+  date: string;
+  startAt: number;
+  endAt: number | null;
+};
+
 export type Matter = {
   id: string;
   packageCode: string;
