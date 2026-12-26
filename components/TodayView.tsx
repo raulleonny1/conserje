@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { DayChecklist } from "@/components/DayChecklist";
 import { ErrorNote } from "@/components/ErrorNote";
-import { HoursPanel, useShiftMinutes } from "@/components/HoursPanel";
+import { useShiftMinutes } from "@/components/HoursPanel";
 import { RemindersPanel } from "@/components/RemindersPanel";
 import { TaskCalendar } from "@/components/TaskCalendar";
 import { WarningsPanel } from "@/components/WarningsPanel";
@@ -145,9 +145,6 @@ export function TodayView({
             {describeBuilding(building)}
           </p>
         </div>
-      ) : null}
-      {todayKey ? (
-        <HoursPanel uid={uid} dateKey={todayKey} todayKey={todayKey} allowClock />
       ) : null}
       {todayKey ? <RemindersPanel uid={uid} dateKey={todayKey} todayKey={todayKey} /> : null}
       {pendingPackages > 0 ? (

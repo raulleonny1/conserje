@@ -131,10 +131,13 @@ export function HoursPanel({
   }
 
   return (
-    <section className="flex flex-col gap-3" aria-label="Jornada">
+    <section
+      className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 bg-white p-4 dark:border-stone-600 dark:bg-stone-900 md:p-5"
+      aria-label="Jornada"
+    >
       <div>
-        <h2 className="text-lg font-bold">Jornada</h2>
-        <p className="text-base text-stone-700 dark:text-stone-300">
+        <h2 className="text-xl font-bold md:text-2xl">Jornada</h2>
+        <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
           {allowClock
             ? "Pulsa Entrar al llegar y Salir al irte."
             : "Horas de este día. Puedes corregirlas o añadir un tramo."}
@@ -144,176 +147,186 @@ export function HoursPanel({
       {spans === null ? (
         <p className="text-base font-medium text-stone-700 dark:text-stone-300">Cargando jornada…</p>
       ) : (
-        <>
-          {allowClock && openSpan ? (
-            <div className="rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-4 py-4 dark:border-emerald-400 dark:bg-emerald-950">
-              <p className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
-                Dentro desde las {formatClock(openSpan.startAt)}
-              </p>
-              <p className="mt-1 text-base font-medium text-emerald-900 dark:text-emerald-100">
-                {openSpan.date === todayKey
-                  ? `Llevas ${formatDuration(spanMinutes(openSpan, now))}`
-                  : `Entraste el ${formatShortDate(openSpan.date)} · llevas ${formatDuration(spanMinutes(openSpan, now))}`}
-              </p>
+        <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-6">
+          <div className="flex flex-col gap-3">
+            {allowClock && openSpan ? (
+              <div className="rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-4 py-4 dark:border-emerald-400 dark:bg-emerald-950">
+                <p className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
+                  Dentro desde las {formatClock(openSpan.startAt)}
+                </p>
+                <p className="mt-1 text-base font-medium text-emerald-900 dark:text-emerald-100">
+                  {openSpan.date === todayKey
+                    ? `Llevas ${formatDuration(spanMinutes(openSpan, now))}`
+                    : `Entraste el ${formatShortDate(openSpan.date)} · llevas ${formatDuration(spanMinutes(openSpan, now))}`}
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => clockOut(uid, openSpan))}
+                  className={`${primaryButtonClass} mt-3`}
+                >
+                  {busy ? "Guardando…" : "Salir"}
+                </button>
+              </div>
+            ) : null}
+            {allowClock && !openSpan ? (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => run(() => clockOut(uid, openSpan))}
-                className={`${primaryButtonClass} mt-3`}
+                onClick={() => run(() => clockIn(uid))}
+                className={primaryButtonClass}
               >
-                {busy ? "Guardando…" : "Salir"}
+                {busy ? "Guardando…" : "Entrar"}
               </button>
-            </div>
-          ) : null}
-          {allowClock && !openSpan ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(() => clockIn(uid))}
-              className={primaryButtonClass}
-            >
-              {busy ? "Guardando…" : "Entrar"}
-            </button>
-          ) : null}
-          {dayMinutes > 0 ? (
-            <p className="text-base font-semibold text-stone-800 dark:text-stone-200">
-              Este día: {formatDuration(dayMinutes)}
-            </p>
-          ) : null}
-          {daySpans.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {daySpans.map((span) => (
-                <li
-                  key={span.id}
-                  className="rounded-2xl border-2 border-stone-300 bg-white px-4 py-3 dark:border-stone-600 dark:bg-stone-900"
-                >
-                  <p className="text-lg font-semibold">{spanLabel(span)}</p>
-                  <p className="text-base text-stone-700 dark:text-stone-300">
-                    {formatDuration(spanMinutes(span, now))}
-                  </p>
-                  {confirmId === span.id ? (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => run(() => deleteShift(uid, span))}
-                        className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
-                      >
-                        Eliminar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmId(null)}
-                        className={secondaryButtonClass}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setError(null);
-                          setConfirmId(null);
-                          setEditor(editorFromSpan(span));
-                        }}
-                        className={secondaryButtonClass}
-                      >
-                        Corregir
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmId(span.id)}
-                        className={secondaryButtonClass}
-                      >
-                        Eliminar
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {showOpenHere && openSpan ? (
-            <p className="text-base text-stone-700 dark:text-stone-300">
-              Hay una jornada abierta desde el {formatShortDate(openSpan.date)}.
-            </p>
-          ) : null}
-          {editor ? (
-            <form
-              className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 bg-white p-4 dark:border-stone-600 dark:bg-stone-900"
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveEditor();
-              }}
-            >
-              <p className="text-lg font-bold">{editor.id ? "Corregir jornada" : "Añadir jornada"}</p>
-              <label className="flex flex-col gap-2 text-base font-semibold">
-                Fecha de entrada
-                <input
-                  type="date"
-                  value={editor.startDate}
-                  onChange={(event) => setEditor({ ...editor, startDate: event.target.value })}
-                  className={`${inputClass} h-14`}
-                />
-              </label>
-              <label className="flex flex-col gap-2 text-base font-semibold">
-                Hora de entrada
-                <input
-                  type="time"
-                  value={editor.startTime}
-                  onChange={(event) => setEditor({ ...editor, startTime: event.target.value })}
-                  className={`${inputClass} h-14`}
-                />
-              </label>
-              <label className="flex flex-col gap-2 text-base font-semibold">
-                Fecha de salida
-                <input
-                  type="date"
-                  value={editor.endDate}
-                  onChange={(event) => setEditor({ ...editor, endDate: event.target.value })}
-                  className={`${inputClass} h-14`}
-                />
-              </label>
-              <label className="flex flex-col gap-2 text-base font-semibold">
-                Hora de salida
-                <input
-                  type="time"
-                  value={editor.endTime}
-                  onChange={(event) => setEditor({ ...editor, endTime: event.target.value })}
-                  className={`${inputClass} h-14`}
-                />
-              </label>
-              <p className="text-base text-stone-700 dark:text-stone-300">
-                Si sigues dentro, deja la hora de salida vacía.
+            ) : null}
+            {dayMinutes > 0 ? (
+              <p className="text-lg font-semibold text-stone-900 dark:text-stone-50">
+                Este día: {formatDuration(dayMinutes)}
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="submit" disabled={busy} className={primaryButtonClass}>
-                  {busy ? "Guardando…" : "Guardar"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditor(null)}
-                  className={secondaryButtonClass}
-                >
-                  Cancelar
-                </button>
-              </div>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setEditor(emptyEditor(dateKey));
-              }}
-              className={`${secondaryButtonClass} w-full`}
-            >
-              Añadir jornada
-            </button>
-          )}
-        </>
+            ) : (
+              <p className="text-base text-stone-700 dark:text-stone-300">
+                Todavía no hay horas apuntadas este día.
+              </p>
+            )}
+            {showOpenHere && openSpan ? (
+              <p className="text-base text-stone-700 dark:text-stone-300">
+                Hay una jornada abierta desde el {formatShortDate(openSpan.date)}.
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-3">
+            {daySpans.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {daySpans.map((span) => (
+                  <li
+                    key={span.id}
+                    className="rounded-2xl border-2 border-stone-300 bg-stone-50 px-4 py-3 dark:border-stone-600 dark:bg-stone-950"
+                  >
+                    <p className="text-lg font-semibold">{spanLabel(span)}</p>
+                    <p className="text-base text-stone-700 dark:text-stone-300">
+                      {formatDuration(spanMinutes(span, now))}
+                    </p>
+                    {confirmId === span.id ? (
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => run(() => deleteShift(uid, span))}
+                          className="h-12 rounded-2xl bg-red-700 text-base font-semibold text-white active:bg-red-800 disabled:opacity-50"
+                        >
+                          Eliminar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(null)}
+                          className={secondaryButtonClass}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setConfirmId(null);
+                            setEditor(editorFromSpan(span));
+                          }}
+                          className={secondaryButtonClass}
+                        >
+                          Corregir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(span.id)}
+                          className={secondaryButtonClass}
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {editor ? (
+              <form
+                className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 bg-stone-50 p-4 dark:border-stone-600 dark:bg-stone-950"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveEditor();
+                }}
+              >
+                <p className="text-lg font-bold">{editor.id ? "Corregir jornada" : "Añadir jornada"}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-2 text-base font-semibold">
+                    Fecha de entrada
+                    <input
+                      type="date"
+                      value={editor.startDate}
+                      onChange={(event) => setEditor({ ...editor, startDate: event.target.value })}
+                      className={`${inputClass} h-14`}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-2 text-base font-semibold">
+                    Hora de entrada
+                    <input
+                      type="time"
+                      value={editor.startTime}
+                      onChange={(event) => setEditor({ ...editor, startTime: event.target.value })}
+                      className={`${inputClass} h-14`}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-2 text-base font-semibold">
+                    Fecha de salida
+                    <input
+                      type="date"
+                      value={editor.endDate}
+                      onChange={(event) => setEditor({ ...editor, endDate: event.target.value })}
+                      className={`${inputClass} h-14`}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-2 text-base font-semibold">
+                    Hora de salida
+                    <input
+                      type="time"
+                      value={editor.endTime}
+                      onChange={(event) => setEditor({ ...editor, endTime: event.target.value })}
+                      className={`${inputClass} h-14`}
+                    />
+                  </label>
+                </div>
+                <p className="text-base text-stone-700 dark:text-stone-300">
+                  Si sigues dentro, deja la hora de salida vacía.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="submit" disabled={busy} className={primaryButtonClass}>
+                    {busy ? "Guardando…" : "Guardar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditor(null)}
+                    className={secondaryButtonClass}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setEditor(emptyEditor(dateKey));
+                }}
+                className={`${secondaryButtonClass} w-full`}
+              >
+                Añadir jornada
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </section>
   );

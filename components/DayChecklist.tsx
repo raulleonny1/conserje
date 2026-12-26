@@ -159,7 +159,7 @@ export function DayChecklist({
         uid={uid}
         dateKey={dateKey}
         todayKey={todayKey}
-        allowClock={dateKey === todayKey}
+        allowClock={false}
       />
       {completed === null ? null : total === 0 ? (
         <p className="rounded-2xl border-2 border-dashed border-stone-400 px-4 py-8 text-center text-lg text-stone-800 dark:border-stone-500 dark:text-stone-200">

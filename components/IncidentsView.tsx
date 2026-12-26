@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
+import { HoursPanel } from "@/components/HoursPanel";
 import { dwellingLabel, floorLabels, portalLabels, unitLabels } from "@/lib/building";
 import { firebaseErrorMessage } from "@/lib/errors";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/tasks";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
 import type { BuildingConfig, Incident } from "@/lib/types";
+import { useTodayKey } from "@/lib/useTodayKey";
 
 type PlaceKind = "vivienda" | "portal" | "garaje" | "comun" | "ninguno";
 
@@ -244,6 +246,7 @@ export function IncidentsView({
   const [place, setPlace] = useState<PlaceDraft>(EMPTY_PLACE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const todayKey = useTodayKey();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -379,6 +382,9 @@ export function IncidentsView({
         </p>
       </header>
       <ErrorNote message={error} />
+      {todayKey ? (
+        <HoursPanel uid={uid} dateKey={todayKey} todayKey={todayKey} allowClock />
+      ) : null}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
         <form onSubmit={onSubmit} className="flex flex-col gap-3">
           <label className="flex flex-col gap-2 text-base font-semibold">
