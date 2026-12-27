@@ -10,6 +10,7 @@ import { GuidesView } from "@/components/GuidesView";
 import { IncidentsView } from "@/components/IncidentsView";
 import { MattersView } from "@/components/MattersView";
 import { NotesView } from "@/components/NotesView";
+import { RouteView } from "@/components/RouteView";
 import { RoutinesView } from "@/components/RoutinesView";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TodayView } from "@/components/TodayView";
@@ -110,6 +111,9 @@ export function AppShell({ user }: { user: User }) {
             </div>
             <div hidden={tab !== "guias"}>
               <GuidesView uid={user.uid} />
+            </div>
+            <div hidden={tab !== "ruta"}>
+              <RouteView uid={user.uid} active={tab === "ruta"} />
             </div>
             <div hidden={tab !== "asuntos"}>
               <MattersView uid={user.uid} onConfigureBuilding={() => setBuildingOpen(true)} />

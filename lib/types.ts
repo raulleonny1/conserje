@@ -1,6 +1,6 @@
 export type TimeSlot = "manana" | "tarde";
 
-export type TabId = "hoy" | "rutinas" | "apuntes" | "guias" | "asuntos" | "incidencias";
+export type TabId = "hoy" | "rutinas" | "apuntes" | "guias" | "ruta" | "asuntos" | "incidencias";
 
 export type ReminderStatus = "pendiente" | "hecho" | "no";
 
@@ -147,3 +147,20 @@ export const WEEKDAYS: { label: string; day: number; name: string }[] = [
 ];
 
 export const ALL_DAYS = WEEKDAYS.map((item) => item.day);
+
+export type TravelMode = "andar" | "coche";
+
+export type RouteStop = {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+};
+
+export type SavedRoute = {
+  id: string;
+  name: string;
+  mode: TravelMode;
+  stops: RouteStop[];
+  updatedAt: number;
+};

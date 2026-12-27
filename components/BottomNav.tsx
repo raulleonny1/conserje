@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarCheck, NotebookPen, Package, Repeat, StickyNote } from "lucide-react";
+import { BookOpen, CalendarCheck, MapPinned, NotebookPen, Package, Repeat, StickyNote } from "lucide-react";
 import type { TabId } from "@/lib/types";
 
 const TABS: { id: TabId; label: string; icon: typeof CalendarCheck }[] = [
@@ -8,6 +8,7 @@ const TABS: { id: TabId; label: string; icon: typeof CalendarCheck }[] = [
   { id: "rutinas", label: "Rutinas", icon: Repeat },
   { id: "apuntes", label: "Apuntes", icon: NotebookPen },
   { id: "guias", label: "Guías", icon: BookOpen },
+  { id: "ruta", label: "Ruta", icon: MapPinned },
   { id: "asuntos", label: "Asuntos", icon: Package },
   { id: "incidencias", label: "Avisos", icon: StickyNote },
 ];

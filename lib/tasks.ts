@@ -43,8 +43,11 @@ import {
   type RoutineDraft,
   type TimeSlot,
   type Warning,
+  type SavedRoute,
+  type TravelMode,
   type WorkSpan,
   type Workplace,
+  type RouteStop,
 } from "@/lib/types";
 
 type RecordDraft = {
@@ -1453,6 +1456,114 @@ export async function deleteNote(uid: string, note: Pick<Note, "id" | "text" | "
   );
 }
 
+function asRouteStop(value: unknown): RouteStop | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  const lat = Number(item.lat);
+  const lng = Number(item.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    id: typeof item.id === "string" ? item.id : `${lat},${lng}`,
+    label: typeof item.label === "string" ? item.label : "Punto",
+    lat,
+    lng,
+  };
+}
+
+function asSavedRoute(id: string, data: DocumentData): SavedRoute {
+  const stops = Array.isArray(data.stops)
+    ? data.stops.map(asRouteStop).filter((item): item is RouteStop => item !== null)
+    : [];
+  return {
+    id,
+    name: typeof data.name === "string" ? data.name : "Ruta",
+    mode: data.mode === "coche" ? "coche" : "andar",
+    stops,
+    updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
+  };
+}
+
+export function subscribeRoutes(
+  uid: string,
+  onData: (routes: SavedRoute[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "routes"),
+    (snap) => {
+      const routes = snap.docs
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
+        .map((item) => asSavedRoute(item.id, item.data()));
+      routes.sort((a, b) => b.updatedAt - a.updatedAt);
+      onData(routes);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function saveRoute(
+  uid: string,
+  draft: { name: string; mode: TravelMode; stops: RouteStop[] },
+  id?: string,
+) {
+  const name = draft.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!name) throw new Error("Escribe un nombre para la ruta.");
+  if (draft.stops.length === 0) throw new Error("Añade al menos un punto a la ruta.");
+  const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
+  const ref = id ? doc(db, "users", uid, "routes", id) : doc(collection(db, "users", uid, "routes"));
+  const now = Date.now();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(
+        ref,
+        {
+          workplaceId,
+          name,
+          mode: draft.mode,
+          stops: draft.stops,
+          archived: false,
+          updatedAt: now,
+          ...(id ? {} : { createdAt: now }),
+        },
+        { merge: true },
+      );
+    },
+    {
+      kind: id ? "ruta_editada" : "ruta_creada",
+      summary: id ? `Ruta guardada: ${name}` : `Ruta creada: ${name}`,
+      date: toDateKey(new Date(now)),
+      title: name,
+      detail: `${draft.stops.length} puntos`,
+      refId: ref.id,
+    },
+  );
+  return ref.id;
+}
+
+export async function deleteRoute(uid: string, route: Pick<SavedRoute, "id" | "name">) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "routes", route.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "ruta_archivada",
+      summary: `Ruta quitada: ${route.name}`,
+      date: toDateKey(new Date()),
+      title: route.name,
+      detail: null,
+      refId: route.id,
+    },
+  );
+}
+
 export type WorkplaceSession = {
   activeId: string;
   legacyId: string;
@@ -1560,6 +1671,7 @@ const WIPE_COLLECTIONS = [
   "guides",
   "shifts",
   "records",
+  "routes",
   "workplaces",
 ] as const;
 
