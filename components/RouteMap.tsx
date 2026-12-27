@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { GeoPoint } from "@/lib/geo";
 import "leaflet/dist/leaflet.css";
 
@@ -42,6 +42,22 @@ function FitRoute({
   return null;
 }
 
+function MapClick({
+  enabled,
+  onPick,
+}: {
+  enabled: boolean;
+  onPick: (point: GeoPoint) => void;
+}) {
+  useMapEvents({
+    click(event) {
+      if (!enabled) return;
+      onPick({ lat: event.latlng.lat, lng: event.latlng.lng });
+    },
+  });
+  return null;
+}
+
 function stopIcon(index: number, reached: boolean, active: boolean) {
   const background = reached ? "#047857" : active ? "#b45309" : "#1c1917";
   return L.divIcon({
@@ -65,12 +81,16 @@ export function RouteMap({
   user,
   activeIndex,
   active,
+  canPick,
+  onPick,
 }: {
   stops: MapStop[];
   path: GeoPoint[];
   user: GeoPoint | null;
   activeIndex: number;
   active: boolean;
+  canPick: boolean;
+  onPick: (point: GeoPoint) => void;
 }) {
   return (
     <MapContainer
@@ -84,6 +104,7 @@ export function RouteMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FitRoute points={stops} user={user} active={active} />
+      <MapClick enabled={canPick} onPick={onPick} />
       {path.length > 1 ? (
         <Polyline positions={path.map((point) => [point.lat, point.lng])} color="#047857" weight={5} />
       ) : null}

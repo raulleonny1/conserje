@@ -1477,7 +1477,8 @@ function asSavedRoute(id: string, data: DocumentData): SavedRoute {
   return {
     id,
     name: typeof data.name === "string" ? data.name : "Ruta",
-    mode: data.mode === "coche" ? "coche" : "andar",
+    mode:
+      data.mode === "coche" || data.mode === "autobus" || data.mode === "tren" ? data.mode : "andar",
     stops,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };

@@ -148,7 +148,7 @@ export const WEEKDAYS: { label: string; day: number; name: string }[] = [
 
 export const ALL_DAYS = WEEKDAYS.map((item) => item.day);
 
-export type TravelMode = "andar" | "coche";
+export type TravelMode = "andar" | "coche" | "autobus" | "tren";
 
 export type RouteStop = {
   id: string;

@@ -9,6 +9,8 @@ import {
   fetchRoutePath,
   formatDistance,
   googleMapsUrl,
+  modeLabel,
+  placeAt,
   searchPlaces,
   type GeoPoint,
   type PlaceHit,
@@ -110,7 +112,7 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
     setError(null);
     setBusy(true);
     try {
-      const found = await searchPlaces(query);
+      const found = await searchPlaces(query, mode);
       setHits(found);
       if (found.length === 0) setError("No he encontrado ese sitio. Prueba con la calle y la ciudad.");
     } catch (caught) {
@@ -121,16 +123,46 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
     }
   }
 
-  function addHit(hit: PlaceHit) {
-    const next = [
-      ...stops,
-      { id: newStopId(), label: hit.label, lat: hit.lat, lng: hit.lng },
-    ];
+  function addStop(stop: RouteStop) {
+    const next = [...stopsRef.current, stop];
+    stopsRef.current = next;
     setStops(next);
     setHits([]);
     setQuery("");
     setNotice(null);
-    if (!navigating) void drawPath(next, mode);
+    if (!navigating) void drawPath(next, modeRef.current);
+  }
+
+  function addHit(hit: PlaceHit) {
+    addStop({ id: newStopId(), label: hit.label, lat: hit.lat, lng: hit.lng });
+  }
+
+  async function addMapPoint(point: GeoPoint) {
+    if (navigating) return;
+    setError(null);
+    let label = "Punto en el mapa";
+    try {
+      label = await placeAt(point);
+    } catch {
+      label = "Punto en el mapa";
+    }
+    addStop({ id: newStopId(), label, lat: point.lat, lng: point.lng });
+  }
+
+  function addMyLocation() {
+    setError(null);
+    if (!navigator.geolocation) {
+      setError("Este aparato no puede usar el GPS.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        void addMapPoint(point);
+      },
+      () => setError("No se ha podido leer tu ubicación."),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
   }
 
   function moveStop(index: number, direction: -1 | 1) {
@@ -267,8 +299,9 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
       <header>
         <h1 className="text-3xl font-bold">Ruta</h1>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-          Busca un sitio o monta el recorrido con las calles y estaciones que quieras. Al pulsar
-          Empezar, el GPS te va marcando el siguiente punto mientras la app está abierta.
+          Elige cómo vas: andando, en coche, en autobús o en tren. Luego coloca la salida, las
+          calles o estaciones en el orden del viaje, y la llegada. Puedes buscarlas o tocarlas en el
+          mapa. Al pulsar Empezar, el GPS te lleva por esos puntos mientras la app está abierta.
         </p>
       </header>
       <ErrorNote message={error} />
@@ -291,11 +324,15 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                placeholder="Ejemplo: Tirso de Molina Madrid"
                 className={`${inputClass} h-14`}
               />
             </label>
             <button type="submit" disabled={busy} className={primaryButtonClass}>
               {busy ? "Buscando…" : "Buscar"}
+            </button>
+            <button type="button" disabled={navigating} onClick={addMyLocation} className={`${secondaryButtonClass} w-full`}>
+              Añadir mi ubicación
             </button>
           </form>
           {hits.length > 0 ? (
@@ -316,37 +353,39 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
           <fieldset className="flex flex-col gap-2">
             <legend className="text-base font-semibold">Cómo vas</legend>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={mode === "andar"}
-                onClick={() => changeMode("andar")}
-                className={`h-14 rounded-2xl border-2 text-lg font-semibold ${
-                  mode === "andar"
-                    ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-950"
-                    : "border-stone-400 bg-white text-stone-950 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
-                }`}
-              >
-                Andando
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "coche"}
-                onClick={() => changeMode("coche")}
-                className={`h-14 rounded-2xl border-2 text-lg font-semibold ${
-                  mode === "coche"
-                    ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-950"
-                    : "border-stone-400 bg-white text-stone-950 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
-                }`}
-              >
-                En coche
-              </button>
+              {(
+                [
+                  ["andar", "Andando"],
+                  ["coche", "En coche"],
+                  ["autobus", "En autobús"],
+                  ["tren", "En tren"],
+                ] as Array<[TravelMode, string]>
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mode === value}
+                  onClick={() => changeMode(value)}
+                  className={`h-14 rounded-2xl border-2 text-lg font-semibold ${
+                    mode === value
+                      ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-stone-950"
+                      : "border-stone-400 bg-white text-stone-950 dark:border-stone-500 dark:bg-stone-900 dark:text-stone-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </fieldset>
           {stops.length === 0 ? (
             <p className="rounded-2xl border-2 border-dashed border-stone-400 px-4 py-6 text-center text-base text-stone-800 dark:border-stone-500 dark:text-stone-200">
-              Todavía no hay puntos. Busca la salida, las calles o estaciones, y la llegada.
+              Todavía no hay puntos. Busca o toca en el mapa la salida, luego cada calle o estación, y al final la llegada.
             </p>
           ) : (
+            <>
+            <p className="text-base text-stone-700 dark:text-stone-300">
+              El primero es la salida y el último la llegada. Usa Subir y Bajar para dejar el recorrido como quieres.
+            </p>
             <ol className="flex flex-col gap-2">
               {stops.map((stop, index) => (
                 <li
@@ -388,6 +427,7 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
                 </li>
               ))}
             </ol>
+            </>
           )}
           {navigating ? (
             <div className="rounded-2xl border-2 border-stone-300 bg-white p-4 dark:border-stone-600 dark:bg-stone-900">
@@ -442,7 +482,7 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
                 >
                   <p className="text-base font-bold">{route.name}</p>
                   <p className="text-sm text-stone-700 dark:text-stone-300">
-                    {route.stops.length} puntos · {route.mode === "coche" ? "En coche" : "Andando"}
+                    {route.stops.length} puntos · {modeLabel(route.mode)}
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <button type="button" onClick={() => loadRoute(route)} className={secondaryButtonClass}>
@@ -457,7 +497,18 @@ export function RouteView({ uid, active }: { uid: string; active: boolean }) {
             )}
           </div>
         </div>
-        <RouteMap stops={mapStops} path={path} user={user} activeIndex={nextIndex} active={active} />
+        <div className="flex flex-col gap-2">
+          <p className="text-base font-semibold">Toca el mapa para añadir el siguiente punto</p>
+          <RouteMap
+            stops={mapStops}
+            path={path}
+            user={user}
+            activeIndex={nextIndex}
+            active={active}
+            canPick={!navigating}
+            onPick={(point) => void addMapPoint(point)}
+          />
+        </div>
       </div>
     </section>
   );
