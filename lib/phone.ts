@@ -13,10 +13,22 @@ export function matterItemArticle(kind: MatterItemKind): string {
   return "un paquete";
 }
 
+export const GARITA_LOCATION = "Garita";
+
 export function matterReceivedLine(kind: MatterItemKind): string {
-  if (kind === "carta") return "En garita está recibida una carta a tu nombre.";
-  if (kind === "sobre") return "En garita está recibido un sobre a tu nombre.";
-  return "En garita está recibido un paquete a tu nombre.";
+  if (kind === "carta") return "En la garita del edificio hay una carta a tu nombre.";
+  if (kind === "sobre") return "En la garita del edificio hay un sobre a tu nombre.";
+  return "En la garita del edificio hay un paquete a tu nombre.";
+}
+
+export function matterHomeLabel(location: string | null | undefined): string | null {
+  const clean = location?.trim() || "";
+  if (!clean || clean === GARITA_LOCATION) return null;
+  return clean;
+}
+
+export function matterPickupLabel(): string {
+  return GARITA_LOCATION;
 }
 
 export const DEFAULT_PHONE_PREFIX = "34";
@@ -60,18 +72,24 @@ export function packageNoticeText(matter: Pick<
   | "receivedTime"
   | "location"
 >): string {
-  const lines = [`Hola ${matter.recipientName}.`, matterReceivedLine(matter.itemKind)];
+  const home = matterHomeLabel(matter.location);
+  const lines = [
+    `Hola ${matter.recipientName}.`,
+    matterReceivedLine(matter.itemKind),
+    `Tipo: ${matterItemLabel(matter.itemKind)}`,
+  ];
   if (matter.packageCode) lines.push(`Número o serie: ${matter.packageCode}`);
   if (matter.companyName) lines.push(`Empresa: ${matter.companyName}`);
+  if (home) lines.push(`Vivienda: ${home}`);
+  lines.push("Recogida: garita");
   lines.push(`Recibido: ${formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}`);
-  if (matter.location) lines.push(`Destino: ${matter.location}`);
   if (matter.phoneOwnerName && matter.phoneOwnerName !== matter.recipientName) {
     lines.push(`Aviso enviado al teléfono de ${matter.phoneOwnerName}.`);
   }
   lines.push(
     matter.itemKind === "carta"
-      ? "Puedes pasar a recogerla cuando te venga bien."
-      : "Puedes pasar a recogerlo cuando te venga bien.",
+      ? "Puedes pasar a recogerla por garita cuando te venga bien."
+      : "Puedes pasar a recogerlo por garita cuando te venga bien.",
   );
   lines.push("Si puedes, responde a este mensaje.");
   return lines.join("\n");

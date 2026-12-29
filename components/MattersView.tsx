@@ -14,7 +14,10 @@ import {
 import { firebaseErrorMessage } from "@/lib/errors";
 import {
   formatPhoneDisplay,
+  GARITA_LOCATION,
+  matterHomeLabel,
   matterItemLabel,
+  matterPickupLabel,
   normalizePhone,
   packageNoticeText,
   smsUrl,
@@ -33,7 +36,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styl
 import type { BuildingConfig, Matter, MatterItemKind, NotifyChannel } from "@/lib/types";
 import { useNowTime, useTodayKey } from "@/lib/useTodayKey";
 
-type PlaceKind = "vivienda" | "portal" | "ninguno";
+type PlaceKind = "vivienda" | "portal" | "garita";
 type ListFilter = "pendientes" | "entregados";
 
 function Chip({
@@ -151,7 +154,7 @@ export function MattersView({
   const [receivedTime, setReceivedTime] = useState("");
   const dateValue = receivedDate || todayKey;
   const timeValue = receivedTime || nowTime;
-  const [place, setPlace] = useState<PlaceKind>("vivienda");
+  const [place, setPlace] = useState<PlaceKind>("garita");
   const [portal, setPortal] = useState<string | null>(null);
   const [floor, setFloor] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -203,21 +206,21 @@ export function MattersView({
   const waitingReplies = pending.filter((item) => item.notifiedAt && !item.replyText);
 
   function resetPlace() {
-    setPlace(building ? "vivienda" : "ninguno");
+    setPlace("garita");
     setPortal(null);
     setFloor(null);
     setUnit(null);
   }
 
-  function locationLabel(): string | null {
-    if (!building || place === "ninguno") return null;
-    if (place === "portal") return selectedPortal;
+  function locationLabel(): string {
+    if (!building || place === "garita") return GARITA_LOCATION;
+    if (place === "portal") return selectedPortal || GARITA_LOCATION;
     if (place === "vivienda" && floor && unit && (selectedPortal || !building.hasPortals)) {
       return selectedPortal
         ? `${selectedPortal} · ${floor} · Puerta ${unit}`
         : `${floor} · Puerta ${unit}`;
     }
-    return null;
+    return GARITA_LOCATION;
   }
 
   function stampNow() {
@@ -411,7 +414,7 @@ export function MattersView({
       <header>
         <h1 className="text-3xl font-bold">Asuntos</h1>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-          Registra lo que llega a garita, con fecha y hora, avisa al destinatario y guarda su respuesta.
+          Registra lo que llega, déjalo en garita y avisa al destinatario con los datos del envío.
         </p>
       </header>
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -509,17 +512,29 @@ export function MattersView({
               Usar fecha y hora de ahora
             </button>
             {building === null ? (
-              <button
-                type="button"
-                onClick={onConfigureBuilding}
-                className={`${secondaryButtonClass} w-full`}
-              >
-                Configura el condominio para elegir portal, piso y puerta
-              </button>
+              <div className="flex flex-col gap-3">
+                <p className="text-base font-semibold">Dónde queda</p>
+                <Chip active label="Garita" onClick={() => setPlace("garita")} />
+                <button
+                  type="button"
+                  onClick={onConfigureBuilding}
+                  className={`${secondaryButtonClass} w-full`}
+                >
+                  Configura el condominio para indicar portal, piso y puerta
+                </button>
+              </div>
             ) : building ? (
               <div className="flex flex-col gap-3">
-                <p className="text-base font-semibold">Dónde se entrega</p>
+                <p className="text-base font-semibold">Dónde queda</p>
+                <p className="text-base text-stone-700 dark:text-stone-300">
+                  El envío se guarda en garita. Si conoces la vivienda, indícala para el aviso.
+                </p>
                 <div className="flex flex-wrap gap-2">
+                  <Chip
+                    active={place === "garita"}
+                    label="Garita"
+                    onClick={() => setPlace("garita")}
+                  />
                   <Chip
                     active={place === "vivienda"}
                     label="Departamento"
@@ -538,7 +553,6 @@ export function MattersView({
                       }}
                     />
                   ) : null}
-                  <Chip active={place === "ninguno"} label="Sin ubicación" onClick={() => setPlace("ninguno")} />
                 </div>
                 {building.hasPortals && (place === "portal" || place === "vivienda") ? (
                   <div className="flex flex-col gap-2">
@@ -604,8 +618,22 @@ export function MattersView({
               <p className="text-base text-emerald-900 dark:text-emerald-100">
                 {formatSpanishDateTime(savedLive.receivedDate, savedLive.receivedTime)}
               </p>
+              <p className="text-base text-emerald-900 dark:text-emerald-100">
+                Recogida: {matterPickupLabel()}
+              </p>
+              {matterHomeLabel(savedLive.location) ? (
+                <p className="text-base text-emerald-900 dark:text-emerald-100">
+                  Vivienda: {matterHomeLabel(savedLive.location)}
+                </p>
+              ) : null}
               {savedLive.recipientPhone ? (
                 <div className="mt-3 flex flex-col gap-2">
+                  <p className="text-base font-semibold text-emerald-950 dark:text-emerald-50">
+                    Mensaje que se enviará
+                  </p>
+                  <p className="whitespace-pre-wrap rounded-2xl border-2 border-emerald-700 bg-white px-3 py-3 text-base text-stone-900 dark:border-emerald-400 dark:bg-stone-950 dark:text-stone-50">
+                    {packageNoticeText(savedLive)}
+                  </p>
                   <button
                     type="button"
                     disabled={busy}
@@ -627,7 +655,7 @@ export function MattersView({
                 </div>
               ) : (
                 <p className="mt-2 text-base text-emerald-900 dark:text-emerald-100">
-                  No hay teléfono. Puedes avisar más tarde si lo añades en un nuevo registro.
+                  No hay teléfono. El envío queda en garita y podrás avisar si registras el número.
                 </p>
               )}
               {savedLive.notifiedAt ? (
@@ -646,6 +674,12 @@ export function MattersView({
           ) : null}
         </div>
         <div className="flex flex-col gap-3">
+          <header>
+            <h2 className="text-2xl font-bold">Garita</h2>
+            <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
+              Aquí está lo que espera recogida. Avisa al cliente con el tipo, la vivienda y la hora de llegada.
+            </p>
+          </header>
           {waitingReplies.length > 0 ? (
             <p className="rounded-2xl border-2 border-amber-700 bg-amber-50 px-4 py-3 text-base font-semibold text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50">
               {waitingReplies.length === 1
@@ -696,8 +730,13 @@ export function MattersView({
                   <p className="text-base text-stone-700 dark:text-stone-300">
                     {formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}
                   </p>
-                  {matter.location ? (
-                    <p className="text-base text-stone-700 dark:text-stone-300">{matter.location}</p>
+                  <p className="text-base text-stone-700 dark:text-stone-300">
+                    Recogida: {matterPickupLabel()}
+                  </p>
+                  {matterHomeLabel(matter.location) ? (
+                    <p className="text-base text-stone-700 dark:text-stone-300">
+                      Vivienda: {matterHomeLabel(matter.location)}
+                    </p>
                   ) : null}
                   {matter.recipientPhone ? (
                     <p className="text-base text-stone-700 dark:text-stone-300">
