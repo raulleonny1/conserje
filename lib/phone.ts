@@ -1,5 +1,23 @@
 import { formatSpanishDateTime } from "@/lib/dates";
-import type { Matter } from "@/lib/types";
+import type { Matter, MatterItemKind } from "@/lib/types";
+
+export function matterItemLabel(kind: MatterItemKind): string {
+  if (kind === "sobre") return "Sobre";
+  if (kind === "carta") return "Carta";
+  return "Paquete";
+}
+
+export function matterItemArticle(kind: MatterItemKind): string {
+  if (kind === "carta") return "una carta";
+  if (kind === "sobre") return "un sobre";
+  return "un paquete";
+}
+
+export function matterReceivedLine(kind: MatterItemKind): string {
+  if (kind === "carta") return "En garita está recibida una carta a tu nombre.";
+  if (kind === "sobre") return "En garita está recibido un sobre a tu nombre.";
+  return "En garita está recibido un paquete a tu nombre.";
+}
 
 export const DEFAULT_PHONE_PREFIX = "34";
 
@@ -33,6 +51,7 @@ export function formatPhoneDisplay(phone: string | null): string | null {
 
 export function packageNoticeText(matter: Pick<
   Matter,
+  | "itemKind"
   | "recipientName"
   | "phoneOwnerName"
   | "companyName"
@@ -41,18 +60,20 @@ export function packageNoticeText(matter: Pick<
   | "receivedTime"
   | "location"
 >): string {
-  const lines = [
-    `Hola ${matter.recipientName}.`,
-    "En garita está recibido un paquete a tu nombre.",
-    `Número o serie: ${matter.packageCode}`,
-  ];
+  const lines = [`Hola ${matter.recipientName}.`, matterReceivedLine(matter.itemKind)];
+  if (matter.packageCode) lines.push(`Número o serie: ${matter.packageCode}`);
   if (matter.companyName) lines.push(`Empresa: ${matter.companyName}`);
   lines.push(`Recibido: ${formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}`);
   if (matter.location) lines.push(`Destino: ${matter.location}`);
   if (matter.phoneOwnerName && matter.phoneOwnerName !== matter.recipientName) {
     lines.push(`Aviso enviado al teléfono de ${matter.phoneOwnerName}.`);
   }
-  lines.push("Puedes pasar a recogerlo cuando te venga bien.");
+  lines.push(
+    matter.itemKind === "carta"
+      ? "Puedes pasar a recogerla cuando te venga bien."
+      : "Puedes pasar a recogerlo cuando te venga bien.",
+  );
+  lines.push("Si puedes, responde a este mensaje.");
   return lines.join("\n");
 }
 

@@ -398,7 +398,7 @@ export function IncidentsView({
       </header>
       <ErrorNote message={error} />
       {todayKey ? (
-        <HoursPanel uid={uid} dateKey={todayKey} todayKey={todayKey} allowClock />
+        <HoursPanel key={todayKey} uid={uid} dateKey={todayKey} />
       ) : null}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
         <form onSubmit={onSubmit} className="flex flex-col gap-3">

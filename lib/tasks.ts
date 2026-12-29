@@ -25,7 +25,7 @@ import {
 } from "@/lib/dates";
 import { getFirebaseServices } from "@/lib/firebase";
 import { noteKey, sentence } from "@/lib/learn";
-import { normalizePhone } from "@/lib/phone";
+import { matterItemLabel, normalizePhone } from "@/lib/phone";
 import {
   ALL_DAYS,
   type BuildingConfig,
@@ -35,6 +35,7 @@ import {
   type Incident,
   type Matter,
   type MatterDraft,
+  type MatterItemKind,
   type Note,
   type NotifyChannel,
   type Reminder,
@@ -684,11 +685,25 @@ export async function saveBuilding(uid: string, config: BuildingConfig) {
   );
 }
 
+function asItemKind(value: unknown): MatterItemKind {
+  if (value === "sobre" || value === "carta" || value === "paquete") return value;
+  return "paquete";
+}
+
+function matterRecordRef(
+  matter: Pick<Matter, "itemKind" | "recipientName" | "packageCode">,
+): string {
+  return [matterItemLabel(matter.itemKind), matter.packageCode, matter.recipientName]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function asMatter(id: string, data: DocumentData): Matter {
   const notifiedVia: NotifyChannel | null =
     data.notifiedVia === "whatsapp" || data.notifiedVia === "sms" ? data.notifiedVia : null;
   return {
     id,
+    itemKind: asItemKind(data.itemKind),
     packageCode: typeof data.packageCode === "string" ? data.packageCode : "",
     companyName:
       typeof data.companyName === "string" && data.companyName ? data.companyName : null,
@@ -711,6 +726,8 @@ function asMatter(id: string, data: DocumentData): Matter {
     deliveredAt: typeof data.deliveredAt === "number" ? data.deliveredAt : null,
     notifiedAt: typeof data.notifiedAt === "number" ? data.notifiedAt : null,
     notifiedVia,
+    replyText: typeof data.replyText === "string" && data.replyText.trim() ? data.replyText.trim() : null,
+    replyAt: typeof data.replyAt === "number" ? data.replyAt : null,
     createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
   };
 }
@@ -738,12 +755,15 @@ export function subscribeMatters(
 }
 
 export async function addMatter(uid: string, draft: MatterDraft) {
+  const itemKind = asItemKind(draft.itemKind);
   const packageCode = draft.packageCode.trim();
   const recipientName = draft.recipientName.trim();
   const companyName = draft.companyName.trim() || null;
   const phoneOwnerName = draft.phoneOwnerName.trim() || null;
   const location = draft.location?.trim() || null;
-  if (!packageCode) throw new Error("Escribe el número o la serie del paquete.");
+  if (itemKind === "paquete" && !packageCode) {
+    throw new Error("Escribe el número o la serie del paquete.");
+  }
   if (!recipientName) throw new Error("Escribe el nombre del destinatario.");
   if (!isDateKey(draft.receivedDate) || !isTimeValue(draft.receivedTime)) {
     throw new Error("Indica la fecha y la hora de recepción.");
@@ -765,6 +785,7 @@ export async function addMatter(uid: string, draft: MatterDraft) {
       batch.set(ref, {
         workplaceId,
         kind: "paquete",
+        itemKind,
         packageCode,
         companyName,
         recipientName,
@@ -778,16 +799,20 @@ export async function addMatter(uid: string, draft: MatterDraft) {
         deliveredAt: null,
         notifiedAt: null,
         notifiedVia: null,
+        replyText: null,
+        replyAt: null,
         archived: false,
         createdAt: Date.now(),
       });
     },
     {
       kind: "paquete_recibido",
-      summary: `Paquete recibido: ${packageCode} · ${recipientName}`,
+      summary: `${matterItemLabel(itemKind)} ${itemKind === "carta" ? "recibida" : "recibido"}: ${[packageCode, recipientName].filter(Boolean).join(" · ")}`,
       date: draft.receivedDate,
       title: recipientName,
-      detail: [packageCode, companyName, location, when].filter(Boolean).join(" · "),
+      detail: [matterItemLabel(itemKind), packageCode, companyName, location, when]
+        .filter(Boolean)
+        .join(" · "),
       refId: ref.id,
     },
   );
@@ -796,7 +821,7 @@ export async function addMatter(uid: string, draft: MatterDraft) {
 
 export async function markMatterNotified(
   uid: string,
-  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+  matter: Pick<Matter, "id" | "itemKind" | "recipientName" | "packageCode" | "receivedDate">,
   channel: NotifyChannel,
 ) {
   const { db } = getFirebaseServices();
@@ -812,7 +837,7 @@ export async function markMatterNotified(
     },
     {
       kind: "paquete_avisado",
-      summary: `Aviso por ${via}: ${matter.recipientName} · ${matter.packageCode}`,
+      summary: `Aviso por ${via}: ${matterRecordRef(matter)}`,
       date: matter.receivedDate,
       title: matter.recipientName,
       detail: via,
@@ -821,9 +846,38 @@ export async function markMatterNotified(
   );
 }
 
+export async function saveMatterReply(
+  uid: string,
+  matter: Pick<Matter, "id" | "itemKind" | "recipientName" | "packageCode" | "receivedDate">,
+  replyText: string,
+) {
+  const clean = replyText.trim();
+  if (!clean) throw new Error("Pega o escribe la respuesta del cliente.");
+  if (clean.length > 500) throw new Error("La respuesta es demasiado larga.");
+  const { db } = getFirebaseServices();
+  const now = Date.now();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "matters", matter.id), {
+        replyText: clean,
+        replyAt: now,
+      });
+    },
+    {
+      kind: "paquete_respuesta",
+      summary: `Respuesta del cliente: ${matterRecordRef(matter)}`,
+      date: matter.receivedDate,
+      title: matter.recipientName,
+      detail: clean,
+      refId: matter.id,
+    },
+  );
+}
+
 export async function setMatterDelivered(
   uid: string,
-  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+  matter: Pick<Matter, "id" | "itemKind" | "recipientName" | "packageCode" | "receivedDate">,
   delivered: boolean,
 ) {
   const { db } = getFirebaseServices();
@@ -838,11 +892,11 @@ export async function setMatterDelivered(
     {
       kind: delivered ? "paquete_entregado" : "paquete_reabierto",
       summary: delivered
-        ? `Paquete entregado: ${matter.packageCode} · ${matter.recipientName}`
-        : `Paquete de nuevo en garita: ${matter.packageCode} · ${matter.recipientName}`,
+        ? `${matterItemLabel(matter.itemKind)} ${matter.itemKind === "carta" ? "entregada" : "entregado"}: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`
+        : `${matterItemLabel(matter.itemKind)} de nuevo en garita: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`,
       date: matter.receivedDate,
       title: matter.recipientName,
-      detail: matter.packageCode,
+      detail: [matterItemLabel(matter.itemKind), matter.packageCode].filter(Boolean).join(" · "),
       refId: matter.id,
     },
   );
@@ -850,7 +904,7 @@ export async function setMatterDelivered(
 
 export async function deleteMatter(
   uid: string,
-  matter: Pick<Matter, "id" | "recipientName" | "packageCode" | "receivedDate">,
+  matter: Pick<Matter, "id" | "itemKind" | "recipientName" | "packageCode" | "receivedDate">,
 ) {
   const { db } = getFirebaseServices();
   await commitWithRecord(
@@ -863,10 +917,10 @@ export async function deleteMatter(
     },
     {
       kind: "paquete_archivado",
-      summary: `Paquete quitado de la lista: ${matter.packageCode} · ${matter.recipientName}`,
+      summary: `${matterItemLabel(matter.itemKind)} ${matter.itemKind === "carta" ? "quitada" : "quitado"} de la lista: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`,
       date: matter.receivedDate,
       title: matter.recipientName,
-      detail: matter.packageCode,
+      detail: [matterItemLabel(matter.itemKind), matter.packageCode].filter(Boolean).join(" · "),
       refId: matter.id,
     },
   );
@@ -1281,14 +1335,12 @@ async function activeShifts(uid: string): Promise<WorkSpan[]> {
     .filter((item) => item.date && item.startAt > 0);
 }
 
-function assertSpanTimes(startAt: number, endAt: number | null, now: number) {
+function assertSpanTimes(startAt: number, endAt: number | null) {
   if (!Number.isFinite(startAt) || startAt <= 0) throw new Error("Escribe la hora de entrada.");
-  if (startAt > now + 2 * 60 * 1000) throw new Error("La entrada no puede ser una hora futura.");
   if (endAt === null) return;
   if (!Number.isFinite(endAt) || endAt <= startAt) {
     throw new Error("La salida tiene que ser después de la entrada.");
   }
-  if (endAt > now + 2 * 60 * 1000) throw new Error("La salida no puede ser una hora futura.");
   if (endAt - startAt > MAX_SPAN_MS) throw new Error("La jornada no puede durar más de 36 horas.");
 }
 
@@ -1361,7 +1413,7 @@ export async function saveShift(
   id?: string,
 ) {
   const now = Date.now();
-  assertSpanTimes(draft.startAt, draft.endAt, now);
+  assertSpanTimes(draft.startAt, draft.endAt);
   const spans = await activeShifts(uid);
   if (draft.endAt === null && spans.some((span) => span.endAt === null && span.id !== id)) {
     throw new Error("Ya hay una jornada abierta. Ciérrala antes de dejar otra sin salida.");

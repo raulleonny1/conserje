@@ -6,6 +6,8 @@ export type ReminderStatus = "pendiente" | "hecho" | "no";
 
 export type MatterStatus = "recibido" | "entregado";
 
+export type MatterItemKind = "sobre" | "carta" | "paquete";
+
 export type NotifyChannel = "whatsapp" | "sms";
 
 export type NamingStyle = "letras" | "numeros";
@@ -67,6 +69,7 @@ export type WorkSpan = {
 
 export type Matter = {
   id: string;
+  itemKind: MatterItemKind;
   packageCode: string;
   companyName: string | null;
   recipientName: string;
@@ -80,10 +83,13 @@ export type Matter = {
   deliveredAt: number | null;
   notifiedAt: number | null;
   notifiedVia: NotifyChannel | null;
+  replyText: string | null;
+  replyAt: number | null;
   createdAt: number;
 };
 
 export type MatterDraft = {
+  itemKind: MatterItemKind;
   packageCode: string;
   companyName: string;
   recipientName: string;
