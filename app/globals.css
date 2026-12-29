@@ -39,11 +39,6 @@ textarea {
   touch-action: manipulation;
 }
 
-.leaflet-container {
-  z-index: 0;
-  font: inherit;
-}
-
 @media (hover: none) and (pointer: coarse) {
   button,
   a {
