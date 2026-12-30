@@ -18,6 +18,7 @@ import {
   GARITA_LOCATION,
   matterHomeLabel,
   matterItemLabel,
+  matterMailboxLabel,
   matterPickupLabel,
   matterSavedPlace,
   normalizePhone,
@@ -214,19 +215,25 @@ export function MattersView({
     setUnit(null);
   }
 
+  function dwellingLabel(): string | null {
+    if (!building || !floor || !unit) return null;
+    if (building.hasPortals && !selectedPortal) return null;
+    return selectedPortal
+      ? `${selectedPortal} · ${floor} · Puerta ${unit}`
+      : `${floor} · Puerta ${unit}`;
+  }
+
   function locationLabel(): string {
     if (place === "garita") return GARITA_LOCATION;
+    const dwelling = dwellingLabel();
     if (place === "buzon") {
+      if (dwelling) return `${BUZON_LOCATION} · ${dwelling}`;
       return building?.hasPortals && selectedPortal
         ? `${BUZON_LOCATION} · ${selectedPortal}`
         : BUZON_LOCATION;
     }
     if (!building) return GARITA_LOCATION;
-    if (place === "vivienda" && floor && unit && (selectedPortal || !building.hasPortals)) {
-      return selectedPortal
-        ? `${selectedPortal} · ${floor} · Puerta ${unit}`
-        : `${floor} · Puerta ${unit}`;
-    }
+    if (place === "vivienda" && dwelling) return dwelling;
     return GARITA_LOCATION;
   }
 
@@ -251,12 +258,20 @@ export function MattersView({
       setError("Indica la fecha y la hora de recepción.");
       return;
     }
-    if (place === "buzon" && building?.hasPortals && !selectedPortal) {
-      setError("Elige el portal del buzón.");
-      return;
-    }
-    if (place === "vivienda" && ((building?.hasPortals && !selectedPortal) || !floor || !unit)) {
-      setError(building?.hasPortals ? "Elige portal, piso y puerta." : "Elige piso y puerta.");
+    if (
+      (place === "buzon" || place === "vivienda") &&
+      building &&
+      ((building.hasPortals && !selectedPortal) || !floor || !unit)
+    ) {
+      setError(
+        place === "buzon"
+          ? building.hasPortals
+            ? "Elige portal, piso y puerta del buzón."
+            : "Elige piso y puerta del buzón."
+          : building.hasPortals
+            ? "Elige portal, piso y puerta."
+            : "Elige piso y puerta.",
+      );
       return;
     }
     const location = locationLabel();
@@ -530,14 +545,14 @@ export function MattersView({
                   onClick={onConfigureBuilding}
                   className={`${secondaryButtonClass} w-full`}
                 >
-                  Configura el condominio para indicar el departamento
+                  Configura el condominio para indicar el departamento o el buzón
                 </button>
               </div>
             ) : building ? (
               <div className="flex flex-col gap-3">
                 <p className="text-base font-semibold">Dónde puede recogerlo</p>
                 <p className="text-base text-stone-700 dark:text-stone-300">
-                  Garita: está en garita. Departamento: se lo dejaste allí. Buzón: lo puede retirar del buzón.
+                  Garita: está en garita. Departamento: se lo dejaste allí. Buzón: marca portal, piso y puerta; lo puede retirar allí.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Chip
@@ -577,7 +592,7 @@ export function MattersView({
                     </div>
                   </div>
                 ) : null}
-                {place === "vivienda" ? (
+                {place === "vivienda" || place === "buzon" ? (
                   <>
                     <div className="flex flex-col gap-2">
                       <p className="text-base font-semibold">Piso</p>
@@ -633,6 +648,11 @@ export function MattersView({
               {matterHomeLabel(savedLive.location) ? (
                 <p className="text-base text-emerald-900 dark:text-emerald-100">
                   Departamento: {matterHomeLabel(savedLive.location)}
+                </p>
+              ) : null}
+              {matterMailboxLabel(savedLive.location) ? (
+                <p className="text-base text-emerald-900 dark:text-emerald-100">
+                  Buzón: {matterMailboxLabel(savedLive.location)}
                 </p>
               ) : null}
               {savedLive.recipientPhone ? (
@@ -745,6 +765,11 @@ export function MattersView({
                   {matterHomeLabel(matter.location) ? (
                     <p className="text-base text-stone-700 dark:text-stone-300">
                       Departamento: {matterHomeLabel(matter.location)}
+                    </p>
+                  ) : null}
+                  {matterMailboxLabel(matter.location) ? (
+                    <p className="text-base text-stone-700 dark:text-stone-300">
+                      Buzón: {matterMailboxLabel(matter.location)}
                     </p>
                   ) : null}
                   {matter.recipientPhone ? (

@@ -50,6 +50,16 @@ export function matterHomeLabel(location: string | null | undefined): string | n
   return cleanLocation(location) || null;
 }
 
+export function matterMailboxLabel(location: string | null | undefined): string | null {
+  if (matterPickupPlace(location) !== "buzon") return null;
+  const clean = cleanLocation(location);
+  if (clean.startsWith(`${BUZON_LOCATION} ·`)) {
+    return clean.slice(`${BUZON_LOCATION} ·`.length).trim() || null;
+  }
+  if (isLegacyPortalOnly(clean)) return clean;
+  return null;
+}
+
 export function matterPickupLabel(location: string | null | undefined): string {
   const place = matterPickupPlace(location);
   const clean = cleanLocation(location);
@@ -112,6 +122,7 @@ export function packageNoticeText(matter: Pick<
 >): string {
   const place = matterPickupPlace(matter.location);
   const home = matterHomeLabel(matter.location);
+  const mailbox = matterMailboxLabel(matter.location);
   const lines = [
     `Hola ${matter.recipientName}.`,
     matterReceivedLine(matter.itemKind, matter.location),
@@ -120,6 +131,7 @@ export function packageNoticeText(matter: Pick<
   if (matter.packageCode) lines.push(`Número o serie: ${matter.packageCode}`);
   if (matter.companyName) lines.push(`Empresa: ${matter.companyName}`);
   if (home) lines.push(`Departamento: ${home}`);
+  if (mailbox) lines.push(`Buzón: ${mailbox}`);
   lines.push(`Recogida: ${matterPickupLabel(matter.location)}`);
   lines.push(`Recibido: ${formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}`);
   if (matter.phoneOwnerName && matter.phoneOwnerName !== matter.recipientName) {
