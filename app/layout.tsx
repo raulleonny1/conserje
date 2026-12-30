@@ -52,6 +52,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f5f5f4" },
     { media: "(prefers-color-scheme: dark)", color: "#0c0a09" },
@@ -65,7 +66,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-sans">
+      <body className="flex h-dvh flex-col overflow-hidden font-sans">
         <Script id="theme-boot" strategy="beforeInteractive">
           {themeBoot}
         </Script>

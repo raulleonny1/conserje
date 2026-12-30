@@ -22,7 +22,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Secciones"
-      className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-stone-300 bg-white/95 backdrop-blur dark:border-stone-700 dark:bg-stone-950/95"
+      className="shrink-0 border-t-2 border-stone-300 bg-white dark:border-stone-700 dark:bg-stone-950"
     >
       <div className="mx-auto flex max-w-lg pb-[max(0.35rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:max-w-3xl lg:max-w-6xl">
         {TABS.map((item) => {

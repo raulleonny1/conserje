@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 import { ErrorNote } from "@/components/ErrorNote";
-import { HoursPanel } from "@/components/HoursPanel";
 import { describeSchedule, formatSpanishDate, isDueOn, timeSlotLabel } from "@/lib/dates";
 import { firebaseErrorMessage } from "@/lib/errors";
 import { setTaskCompleted, subscribeCompletions } from "@/lib/tasks";
@@ -40,7 +39,7 @@ export function DayChecklist({
   const saving = useRef(new Set<string>());
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    document.getElementById("app-main")?.scrollTo(0, 0);
   }, [dateKey]);
 
   useEffect(() => {
@@ -155,7 +154,6 @@ export function DayChecklist({
         ) : null}
       </header>
       <ErrorNote message={error} />
-      <HoursPanel key={dateKey} uid={uid} dateKey={dateKey} />
       {completed === null ? null : total === 0 ? (
         <p className="rounded-2xl border-2 border-dashed border-stone-400 px-4 py-8 text-center text-lg text-stone-800 dark:border-stone-500 dark:text-stone-200">
           Este día no tiene tareas.

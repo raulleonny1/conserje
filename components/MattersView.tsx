@@ -13,11 +13,13 @@ import {
 } from "@/lib/dates";
 import { firebaseErrorMessage } from "@/lib/errors";
 import {
+  BUZON_LOCATION,
   formatPhoneDisplay,
   GARITA_LOCATION,
   matterHomeLabel,
   matterItemLabel,
   matterPickupLabel,
+  matterSavedPlace,
   normalizePhone,
   packageNoticeText,
   smsUrl,
@@ -36,7 +38,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styl
 import type { BuildingConfig, Matter, MatterItemKind, NotifyChannel } from "@/lib/types";
 import { useNowTime, useTodayKey } from "@/lib/useTodayKey";
 
-type PlaceKind = "vivienda" | "portal" | "garita";
+type PlaceKind = "vivienda" | "buzon" | "garita";
 type ListFilter = "pendientes" | "entregados";
 
 function Chip({
@@ -213,8 +215,13 @@ export function MattersView({
   }
 
   function locationLabel(): string {
-    if (!building || place === "garita") return GARITA_LOCATION;
-    if (place === "portal") return selectedPortal || GARITA_LOCATION;
+    if (place === "garita") return GARITA_LOCATION;
+    if (place === "buzon") {
+      return building?.hasPortals && selectedPortal
+        ? `${BUZON_LOCATION} · ${selectedPortal}`
+        : BUZON_LOCATION;
+    }
+    if (!building) return GARITA_LOCATION;
     if (place === "vivienda" && floor && unit && (selectedPortal || !building.hasPortals)) {
       return selectedPortal
         ? `${selectedPortal} · ${floor} · Puerta ${unit}`
@@ -244,8 +251,8 @@ export function MattersView({
       setError("Indica la fecha y la hora de recepción.");
       return;
     }
-    if (place === "portal" && !selectedPortal) {
-      setError("Elige el portal.");
+    if (place === "buzon" && building?.hasPortals && !selectedPortal) {
+      setError("Elige el portal del buzón.");
       return;
     }
     if (place === "vivienda" && ((building?.hasPortals && !selectedPortal) || !floor || !unit)) {
@@ -414,7 +421,7 @@ export function MattersView({
       <header>
         <h1 className="text-3xl font-bold">Asuntos</h1>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-          Registra lo que llega, déjalo en garita y avisa al destinatario con los datos del envío.
+          Registra lo que llega, indica dónde puede recogerlo el cliente y avísale con esos datos.
         </p>
       </header>
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -513,21 +520,24 @@ export function MattersView({
             </button>
             {building === null ? (
               <div className="flex flex-col gap-3">
-                <p className="text-base font-semibold">Dónde queda</p>
-                <Chip active label="Garita" onClick={() => setPlace("garita")} />
+                <p className="text-base font-semibold">Dónde puede recogerlo</p>
+                <div className="flex flex-wrap gap-2">
+                  <Chip active={place === "garita"} label="Garita" onClick={() => setPlace("garita")} />
+                  <Chip active={place === "buzon"} label="Buzón" onClick={() => setPlace("buzon")} />
+                </div>
                 <button
                   type="button"
                   onClick={onConfigureBuilding}
                   className={`${secondaryButtonClass} w-full`}
                 >
-                  Configura el condominio para indicar portal, piso y puerta
+                  Configura el condominio para indicar el departamento
                 </button>
               </div>
             ) : building ? (
               <div className="flex flex-col gap-3">
-                <p className="text-base font-semibold">Dónde queda</p>
+                <p className="text-base font-semibold">Dónde puede recogerlo</p>
                 <p className="text-base text-stone-700 dark:text-stone-300">
-                  El envío se guarda en garita. Si conoces la vivienda, indícala para el aviso.
+                  Garita: está en garita. Departamento: se lo dejaste allí. Buzón: lo puede retirar del buzón.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Chip
@@ -543,18 +553,16 @@ export function MattersView({
                       setPortal((current) => current ?? portals[0] ?? null);
                     }}
                   />
-                  {building.hasPortals ? (
-                    <Chip
-                      active={place === "portal"}
-                      label="Solo portal"
-                      onClick={() => {
-                        setPlace("portal");
-                        setPortal((current) => current ?? portals[0] ?? null);
-                      }}
-                    />
-                  ) : null}
+                  <Chip
+                    active={place === "buzon"}
+                    label="Buzón"
+                    onClick={() => {
+                      setPlace("buzon");
+                      setPortal((current) => current ?? portals[0] ?? null);
+                    }}
+                  />
                 </div>
-                {building.hasPortals && (place === "portal" || place === "vivienda") ? (
+                {building.hasPortals && (place === "buzon" || place === "vivienda") ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-base font-semibold">Portal</p>
                     <div className="flex flex-wrap gap-2">
@@ -609,7 +617,8 @@ export function MattersView({
             <div className="rounded-2xl border-2 border-emerald-700 bg-emerald-50 p-4 dark:border-emerald-400 dark:bg-emerald-950">
               <p className="text-lg font-bold text-emerald-950 dark:text-emerald-50">
                 {matterItemLabel(savedLive.itemKind)}{" "}
-                {savedLive.itemKind === "carta" ? "guardada" : "guardado"} en garita
+                {savedLive.itemKind === "carta" ? "guardada" : "guardado"}{" "}
+                {matterSavedPlace(savedLive.location)}
               </p>
               <p className="mt-1 text-base text-emerald-900 dark:text-emerald-100">
                 {savedLive.recipientName}
@@ -619,11 +628,11 @@ export function MattersView({
                 {formatSpanishDateTime(savedLive.receivedDate, savedLive.receivedTime)}
               </p>
               <p className="text-base text-emerald-900 dark:text-emerald-100">
-                Recogida: {matterPickupLabel()}
+                Recogida: {matterPickupLabel(savedLive.location)}
               </p>
               {matterHomeLabel(savedLive.location) ? (
                 <p className="text-base text-emerald-900 dark:text-emerald-100">
-                  Vivienda: {matterHomeLabel(savedLive.location)}
+                  Departamento: {matterHomeLabel(savedLive.location)}
                 </p>
               ) : null}
               {savedLive.recipientPhone ? (
@@ -655,7 +664,7 @@ export function MattersView({
                 </div>
               ) : (
                 <p className="mt-2 text-base text-emerald-900 dark:text-emerald-100">
-                  No hay teléfono. El envío queda en garita y podrás avisar si registras el número.
+                  No hay teléfono. Queda registrado dónde puede recogerlo y podrás avisar si añades el número.
                 </p>
               )}
               {savedLive.notifiedAt ? (
@@ -675,9 +684,9 @@ export function MattersView({
         </div>
         <div className="flex flex-col gap-3">
           <header>
-            <h2 className="text-2xl font-bold">Garita</h2>
+            <h2 className="text-2xl font-bold">Por recoger</h2>
             <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-              Aquí está lo que espera recogida. Avisa al cliente con el tipo, la vivienda y la hora de llegada.
+              Cada envío indica si está en garita, en el departamento o en el buzón.
             </p>
           </header>
           {waitingReplies.length > 0 ? (
@@ -691,7 +700,7 @@ export function MattersView({
             <Chip
               wide
               active={filter === "pendientes"}
-              label={`En garita (${pending.length})`}
+              label={`Pendientes (${pending.length})`}
               onClick={() => setFilter("pendientes")}
             />
             <Chip
@@ -708,7 +717,7 @@ export function MattersView({
           ) : visible.length === 0 ? (
             <p className="rounded-2xl border-2 border-dashed border-stone-400 px-4 py-8 text-center text-lg text-stone-800 dark:border-stone-500 dark:text-stone-200">
               {filter === "pendientes"
-                ? "No hay envíos pendientes en garita."
+                ? "No hay envíos pendientes."
                 : "Aún no hay envíos entregados."}
             </p>
           ) : (
@@ -731,11 +740,11 @@ export function MattersView({
                     {formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}
                   </p>
                   <p className="text-base text-stone-700 dark:text-stone-300">
-                    Recogida: {matterPickupLabel()}
+                    Recogida: {matterPickupLabel(matter.location)}
                   </p>
                   {matterHomeLabel(matter.location) ? (
                     <p className="text-base text-stone-700 dark:text-stone-300">
-                      Vivienda: {matterHomeLabel(matter.location)}
+                      Departamento: {matterHomeLabel(matter.location)}
                     </p>
                   ) : null}
                   {matter.recipientPhone ? (
@@ -821,7 +830,7 @@ export function MattersView({
                           onClick={() => toggleDelivered(matter)}
                           className={secondaryButtonClass}
                         >
-                          {matter.status === "entregado" ? "En garita" : "Entregado"}
+                          {matter.status === "entregado" ? "Pendiente" : "Entregado"}
                         </button>
                         <button
                           type="button"

@@ -14,21 +14,59 @@ export function matterItemArticle(kind: MatterItemKind): string {
 }
 
 export const GARITA_LOCATION = "Garita";
+export const BUZON_LOCATION = "Buzón";
 
-export function matterReceivedLine(kind: MatterItemKind): string {
+export type MatterPickupPlace = "garita" | "buzon" | "departamento";
+
+function cleanLocation(location: string | null | undefined): string {
+  return location?.trim() || "";
+}
+
+function isLegacyPortalOnly(location: string): boolean {
+  return /^Portal\s+\S+$/i.test(location) && !location.includes("Piso");
+}
+
+export function matterPickupPlace(location: string | null | undefined): MatterPickupPlace {
+  const clean = cleanLocation(location);
+  if (!clean || clean === GARITA_LOCATION) return "garita";
+  if (clean === BUZON_LOCATION || clean.startsWith(`${BUZON_LOCATION} ·`) || isLegacyPortalOnly(clean)) {
+    return "buzon";
+  }
+  return "departamento";
+}
+
+export function matterReceivedLine(kind: MatterItemKind, location?: string | null): string {
+  const place = matterPickupPlace(location);
+  const item = matterItemArticle(kind);
+  if (place === "buzon") return `Hay ${item} a tu nombre en el buzón.`;
+  if (place === "departamento") return `Te he dejado ${item} en el departamento.`;
   if (kind === "carta") return "En la garita del edificio hay una carta a tu nombre.";
   if (kind === "sobre") return "En la garita del edificio hay un sobre a tu nombre.";
   return "En la garita del edificio hay un paquete a tu nombre.";
 }
 
 export function matterHomeLabel(location: string | null | undefined): string | null {
-  const clean = location?.trim() || "";
-  if (!clean || clean === GARITA_LOCATION) return null;
-  return clean;
+  if (matterPickupPlace(location) !== "departamento") return null;
+  return cleanLocation(location) || null;
 }
 
-export function matterPickupLabel(): string {
-  return GARITA_LOCATION;
+export function matterPickupLabel(location: string | null | undefined): string {
+  const place = matterPickupPlace(location);
+  const clean = cleanLocation(location);
+  if (place === "garita") return GARITA_LOCATION;
+  if (place === "buzon") {
+    if (clean.startsWith(`${BUZON_LOCATION} ·`)) return clean;
+    if (isLegacyPortalOnly(clean)) return `${BUZON_LOCATION} · ${clean}`;
+    return BUZON_LOCATION;
+  }
+  return clean ? `Departamento · ${clean}` : "Departamento";
+}
+
+export function matterSavedPlace(location: string | null | undefined): string {
+  const place = matterPickupPlace(location);
+  if (place === "buzon") return "en el buzón";
+  if (place === "departamento") return "en el departamento";
+  return "en garita";
 }
 
 export const DEFAULT_PHONE_PREFIX = "34";
@@ -72,25 +110,41 @@ export function packageNoticeText(matter: Pick<
   | "receivedTime"
   | "location"
 >): string {
+  const place = matterPickupPlace(matter.location);
   const home = matterHomeLabel(matter.location);
   const lines = [
     `Hola ${matter.recipientName}.`,
-    matterReceivedLine(matter.itemKind),
+    matterReceivedLine(matter.itemKind, matter.location),
     `Tipo: ${matterItemLabel(matter.itemKind)}`,
   ];
   if (matter.packageCode) lines.push(`Número o serie: ${matter.packageCode}`);
   if (matter.companyName) lines.push(`Empresa: ${matter.companyName}`);
-  if (home) lines.push(`Vivienda: ${home}`);
-  lines.push("Recogida: garita");
+  if (home) lines.push(`Departamento: ${home}`);
+  lines.push(`Recogida: ${matterPickupLabel(matter.location)}`);
   lines.push(`Recibido: ${formatSpanishDateTime(matter.receivedDate, matter.receivedTime)}`);
   if (matter.phoneOwnerName && matter.phoneOwnerName !== matter.recipientName) {
     lines.push(`Aviso enviado al teléfono de ${matter.phoneOwnerName}.`);
   }
-  lines.push(
-    matter.itemKind === "carta"
-      ? "Puedes pasar a recogerla por garita cuando te venga bien."
-      : "Puedes pasar a recogerlo por garita cuando te venga bien.",
-  );
+  const feminine = matter.itemKind === "carta";
+  if (place === "buzon") {
+    lines.push(
+      feminine
+        ? "Puedes retirarla del buzón cuando te venga bien."
+        : "Puedes retirarlo del buzón cuando te venga bien.",
+    );
+  } else if (place === "departamento") {
+    lines.push(
+      feminine
+        ? "La he dejado en tu departamento."
+        : "Lo he dejado en tu departamento.",
+    );
+  } else {
+    lines.push(
+      feminine
+        ? "Puedes pasar a recogerla por garita cuando te venga bien."
+        : "Puedes pasar a recogerlo por garita cuando te venga bien.",
+    );
+  }
   lines.push("Si puedes, responde a este mensaje.");
   return lines.join("\n");
 }

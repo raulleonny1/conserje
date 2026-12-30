@@ -264,7 +264,7 @@ export function GuidesView({ uid }: { uid: string }) {
                 onClick={() => {
                   setOpenId(guide.id);
                   setConfirmDelete(false);
-                  window.scrollTo(0, 0);
+                  document.getElementById("app-main")?.scrollTo(0, 0);
                 }}
                 className="flex min-h-[4.75rem] w-full flex-col items-start rounded-2xl border-2 border-stone-300 bg-white px-4 py-3 text-left active:bg-stone-100 dark:border-stone-600 dark:bg-stone-900 dark:active:bg-stone-800"
               >

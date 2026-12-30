@@ -56,7 +56,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col overflow-y-auto px-[max(1rem,env(safe-area-inset-left))] pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] md:max-w-xl md:px-6">
+    <div className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-y-auto px-[max(1rem,env(safe-area-inset-left))] pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] md:max-w-xl md:px-6">
       <div className="flex justify-end">
         <ThemeToggle />
       </div>

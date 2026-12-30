@@ -23,7 +23,7 @@ export function ConserjeApp() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-dvh items-center justify-center">
+      <div className="flex h-dvh items-center justify-center">
         <Loader2 className="size-10 animate-spin text-emerald-700 dark:text-emerald-400" />
         <span className="sr-only">Cargando</span>
       </div>

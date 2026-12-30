@@ -43,8 +43,8 @@ export function AppShell({ user }: { user: User }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col md:max-w-3xl lg:max-w-6xl">
-      <header className="sticky top-0 z-20 border-b-2 border-stone-300 bg-stone-100/95 px-[max(1rem,env(safe-area-inset-left))] pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] backdrop-blur dark:border-stone-700 dark:bg-stone-950/95 md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))]">
+    <div className="mx-auto flex h-dvh w-full max-w-lg flex-col overflow-hidden md:max-w-3xl lg:max-w-6xl">
+      <header className="shrink-0 border-b-2 border-stone-300 bg-stone-100 px-[max(1rem,env(safe-area-inset-left))] pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] dark:border-stone-700 dark:bg-stone-950 md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xl font-bold leading-none">Conserje</p>
@@ -86,7 +86,10 @@ export function AppShell({ user }: { user: User }) {
           </p>
         ) : null}
       </header>
-      <main className="flex-1 px-[max(1rem,env(safe-area-inset-left))] pb-32 pt-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))] md:pt-6">
+      <main
+        id="app-main"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-[max(1rem,env(safe-area-inset-left))] pb-6 pt-4 pr-[max(1rem,env(safe-area-inset-right))] md:px-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))] md:pt-6"
+      >
         {!workplaceId ? (
           <p className="py-6 text-center text-lg text-stone-700 dark:text-stone-300">
             Cargando destino…

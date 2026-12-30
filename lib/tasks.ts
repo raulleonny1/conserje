@@ -893,7 +893,7 @@ export async function setMatterDelivered(
       kind: delivered ? "paquete_entregado" : "paquete_reabierto",
       summary: delivered
         ? `${matterItemLabel(matter.itemKind)} ${matter.itemKind === "carta" ? "entregada" : "entregado"}: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`
-        : `${matterItemLabel(matter.itemKind)} de nuevo en garita: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`,
+        : `${matterItemLabel(matter.itemKind)} de nuevo pendiente: ${[matter.packageCode, matter.recipientName].filter(Boolean).join(" · ")}`,
       date: matter.receivedDate,
       title: matter.recipientName,
       detail: [matterItemLabel(matter.itemKind), matter.packageCode].filter(Boolean).join(" · "),

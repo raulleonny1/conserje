@@ -155,8 +155,8 @@ export function TodayView({
         >
           <span className="block text-lg font-bold text-amber-950 dark:text-amber-50">
             {pendingPackages === 1
-              ? "Hay 1 envío en garita"
-              : `Hay ${pendingPackages} envíos en garita`}
+              ? "Hay 1 envío pendiente"
+              : `Hay ${pendingPackages} envíos pendientes`}
           </span>
           <span className="mt-1 block text-base text-amber-900 dark:text-amber-100">
             Ábrelo en Asuntos para avisar o marcar la entrega.
