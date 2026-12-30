@@ -15,6 +15,7 @@ export type NamingStyle = "letras" | "numeros";
 export type BuildingConfig = {
   name: string;
   address: string;
+  conciergeCompany: string;
   portalNaming: NamingStyle;
   unitNaming: NamingStyle;
   portalCount: number;

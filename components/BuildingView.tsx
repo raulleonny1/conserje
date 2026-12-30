@@ -243,6 +243,20 @@ export function BuildingView({ uid }: { uid: string }) {
                 className={`${inputClass} h-14`}
               />
             </label>
+            <label className="flex flex-col gap-2 text-base font-semibold">
+              Empresa de conserjería
+              <span className="text-sm font-medium text-stone-600 dark:text-stone-300">
+                Sale en el aviso cuando se informa de un paquete, carta o sobre.
+              </span>
+              <input
+                value={draft.conciergeCompany}
+                maxLength={BUILDING_TEXT_LIMITS.conciergeCompany}
+                onChange={(event) => update("conciergeCompany", event.target.value)}
+                placeholder="Nombre de la empresa"
+                autoComplete="organization"
+                className={`${inputClass} h-14`}
+              />
+            </label>
             <fieldset className="flex flex-col gap-2">
               <legend className="text-base font-semibold">¿El condominio tiene portales?</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -339,6 +353,11 @@ export function BuildingView({ uid }: { uid: string }) {
             {draft.address.trim() ? (
               <p className="text-base font-medium text-stone-800 dark:text-stone-200">
                 {draft.address.trim()}
+              </p>
+            ) : null}
+            {draft.conciergeCompany.trim() ? (
+              <p className="text-base font-medium text-stone-800 dark:text-stone-200">
+                Conserjería: {draft.conciergeCompany.trim()}
               </p>
             ) : null}
             <p className="text-base text-stone-700 dark:text-stone-300">{describeBuilding(draft)}</p>

@@ -387,7 +387,7 @@ export function MattersView({
       setError("Este envío no tiene teléfono para avisar.");
       return;
     }
-    const text = packageNoticeText(matter);
+    const text = packageNoticeText(matter, building?.conciergeCompany);
     const url =
       channel === "whatsapp"
         ? whatsappUrl(matter.recipientPhone, text)
@@ -866,7 +866,7 @@ export function MattersView({
                     Mensaje que se enviará
                   </p>
                   <p className="whitespace-pre-wrap rounded-2xl border-2 border-emerald-700 bg-white px-3 py-3 text-base text-stone-900 dark:border-emerald-400 dark:bg-stone-950 dark:text-stone-50">
-                    {packageNoticeText(savedLive)}
+                    {packageNoticeText(savedLive, building?.conciergeCompany)}
                   </p>
                   <button
                     type="button"

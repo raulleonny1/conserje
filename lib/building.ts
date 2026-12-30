@@ -3,6 +3,7 @@ import type { BuildingConfig, NamingStyle } from "@/lib/types";
 export const DEFAULT_BUILDING: BuildingConfig = {
   name: "",
   address: "",
+  conciergeCompany: "",
   portalNaming: "numeros",
   unitNaming: "letras",
   portalCount: 1,
@@ -15,6 +16,7 @@ export const DEFAULT_BUILDING: BuildingConfig = {
 export const BUILDING_TEXT_LIMITS = {
   name: 80,
   address: 160,
+  conciergeCompany: 80,
 } as const;
 
 export function cleanBuildingText(value: unknown, max: number): string {
@@ -86,6 +88,10 @@ export function normalizeBuilding(input: Partial<BuildingConfig> | null | undefi
   return {
     name: cleanBuildingText(input?.name, BUILDING_TEXT_LIMITS.name),
     address: cleanBuildingText(input?.address, BUILDING_TEXT_LIMITS.address),
+    conciergeCompany: cleanBuildingText(
+      input?.conciergeCompany,
+      BUILDING_TEXT_LIMITS.conciergeCompany,
+    ),
     portalNaming,
     unitNaming,
     portalCount: clampCount(

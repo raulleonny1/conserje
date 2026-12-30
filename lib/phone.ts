@@ -119,10 +119,11 @@ export function packageNoticeText(matter: Pick<
   | "receivedDate"
   | "receivedTime"
   | "location"
->): string {
+>, conciergeCompany?: string | null): string {
   const place = matterPickupPlace(matter.location);
   const home = matterHomeLabel(matter.location);
   const mailbox = matterMailboxLabel(matter.location);
+  const company = conciergeCompany?.replace(/\s+/g, " ").trim() || "";
   const lines = [
     `Hola ${matter.recipientName}.`,
     matterReceivedLine(matter.itemKind, matter.location),
@@ -158,6 +159,7 @@ export function packageNoticeText(matter: Pick<
     );
   }
   lines.push("Si puedes, responde a este mensaje.");
+  if (company) lines.push(`Conserjería: ${company}`);
   return lines.join("\n");
 }
 
