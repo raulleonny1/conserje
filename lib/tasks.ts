@@ -987,23 +987,36 @@ export function subscribeResidents(
   onError: (error: unknown) => void,
 ) {
   const { db } = getFirebaseServices();
-  return onSnapshot(
-    collection(db, "users", uid, "residents"),
-    (snap) => {
-      const residents = snap.docs
-        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
-        .map((item) => asResident(item.id, item.data()));
-      residents.sort((a, b) => {
-        const place = `${a.portal ?? ""} ${a.floor} ${a.unit}`.localeCompare(
-          `${b.portal ?? ""} ${b.floor} ${b.unit}`,
-          "es",
-        );
-        return place || a.name.localeCompare(b.name, "es");
-      });
-      onData(residents);
-    },
-    (error) => onError(error),
-  );
+  let cancelled = false;
+  let stop = () => {};
+  void ensureWorkplace(uid)
+    .then(() => {
+      if (cancelled) return;
+      stop = onSnapshot(
+        collection(db, "users", uid, "residents"),
+        (snap) => {
+          const residents = snap.docs
+            .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
+            .map((item) => asResident(item.id, item.data()));
+          residents.sort((a, b) => {
+            const place = `${a.portal ?? ""} ${a.floor} ${a.unit}`.localeCompare(
+              `${b.portal ?? ""} ${b.floor} ${b.unit}`,
+              "es",
+            );
+            return place || a.name.localeCompare(b.name, "es");
+          });
+          onData(residents);
+        },
+        (error) => onError(error),
+      );
+    })
+    .catch((error) => {
+      if (!cancelled) onError(error);
+    });
+  return () => {
+    cancelled = true;
+    stop();
+  };
 }
 
 function cleanResidentDraft(draft: ResidentDraft) {

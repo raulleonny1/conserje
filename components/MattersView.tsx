@@ -145,8 +145,11 @@ export function MattersView({
   onConfigureBuilding: () => void;
 }) {
   const [matters, setMatters] = useState<Matter[] | null>(null);
-  const [residents, setResidents] = useState<Resident[]>([]);
+  const [residents, setResidents] = useState<Resident[] | null>(null);
   const [residentQuery, setResidentQuery] = useState("");
+  const [pickPortal, setPickPortal] = useState<string | null>(null);
+  const [pickFloor, setPickFloor] = useState<string | null>(null);
+  const [pickUnit, setPickUnit] = useState<string | null>(null);
   const [building, setBuilding] = useState<BuildingConfig | null | undefined>(undefined);
   const [itemKind, setItemKind] = useState<MatterItemKind>("paquete");
   const [packageCode, setPackageCode] = useState("");
@@ -188,7 +191,10 @@ export function MattersView({
     return subscribeResidents(
       uid,
       (next) => setResidents(next),
-      () => setResidents([]),
+      (caught) => {
+        setError(firebaseErrorMessage(caught));
+        setResidents((current) => current ?? []);
+      },
     );
   }, [uid]);
 
@@ -219,11 +225,19 @@ export function MattersView({
   const visible = filter === "pendientes" ? pending : delivered;
   const savedLive = saved ? ((matters ?? []).find((item) => item.id === saved.id) ?? saved) : null;
   const waitingReplies = pending.filter((item) => item.notifiedAt && !item.replyText);
+  const residentList = residents ?? [];
+  const selectedPickPortal = pickPortal ?? portals[0] ?? null;
   const placeResidents =
     place === "vivienda" || place === "buzon"
-      ? residentsAt(residents, building?.hasPortals ? selectedPortal : null, floor, unit)
+      ? residentsAt(residentList, building?.hasPortals ? selectedPortal : null, floor, unit)
       : [];
-  const searchedResidents = searchResidents(residents, residentQuery);
+  const pickedResidents = residentsAt(
+    residentList,
+    building?.hasPortals ? selectedPickPortal : null,
+    pickFloor,
+    pickUnit,
+  );
+  const searchedResidents = searchResidents(residentList, residentQuery);
 
   function applyResident(resident: Resident) {
     setRecipientName(resident.name);
@@ -234,6 +248,9 @@ export function MattersView({
     );
     setPhoneOwnerName("");
     setResidentQuery("");
+    setPickPortal(resident.portal);
+    setPickFloor(resident.floor);
+    setPickUnit(resident.unit);
     if (place === "vivienda" || place === "buzon") {
       setPortal(resident.portal);
       setFloor(resident.floor);
@@ -500,34 +517,137 @@ export function MattersView({
                 className={`${inputClass} h-14`}
               />
             </label>
-            <label className="flex flex-col gap-2 text-base font-semibold">
-              Buscar inquilino
-              <input
-                value={residentQuery}
-                onChange={(event) => setResidentQuery(event.target.value)}
-                placeholder="Nombre, teléfono o puerta"
-                autoComplete="off"
-                className={`${inputClass} h-14`}
-              />
-            </label>
-            {searchedResidents.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                {searchedResidents.slice(0, 8).map((resident) => (
-                  <button
-                    key={resident.id}
-                    type="button"
-                    onClick={() => applyResident(resident)}
-                    className={`${secondaryButtonClass} h-auto min-h-14 w-full flex-col items-start px-4 py-3 text-left`}
-                  >
-                    <span>{resident.name}</span>
-                    <span className="text-sm font-medium text-stone-700 dark:text-stone-300">
-                      {residentPlace(resident)}
-                      {resident.phone ? ` · ${formatPhoneDisplay(resident.phone)}` : ""}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            <div className="flex flex-col gap-3 rounded-2xl border-2 border-stone-300 p-3 dark:border-stone-600">
+              <p className="text-base font-semibold">Inquilino</p>
+              <label className="flex flex-col gap-2 text-base font-semibold">
+                Buscar inquilino
+                <input
+                  value={residentQuery}
+                  onChange={(event) => setResidentQuery(event.target.value)}
+                  placeholder="Nombre, teléfono o puerta"
+                  autoComplete="off"
+                  className={`${inputClass} h-14`}
+                />
+              </label>
+              {searchedResidents.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {searchedResidents.slice(0, 8).map((resident) => (
+                    <button
+                      key={resident.id}
+                      type="button"
+                      onClick={() => applyResident(resident)}
+                      className={`${secondaryButtonClass} h-auto min-h-14 w-full flex-col items-start px-4 py-3 text-left`}
+                    >
+                      <span>{resident.name}</span>
+                      <span className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                        {residentPlace(resident)}
+                        {resident.phone ? ` · ${formatPhoneDisplay(resident.phone)}` : ""}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : residentQuery.trim() && residents !== null ? (
+                <p className="text-base text-stone-700 dark:text-stone-300">
+                  No hay inquilinos con esa búsqueda.
+                </p>
+              ) : null}
+              {building ? (
+                <>
+                  {building.hasPortals ? (
+                    <div className="flex flex-col gap-2">
+                      <p className="text-base font-semibold">Portal</p>
+                      <div className="flex flex-wrap gap-2">
+                        {portals.map((item) => (
+                          <Chip
+                            key={item}
+                            active={selectedPickPortal === item}
+                            label={item}
+                            onClick={() => {
+                              setPickPortal(item);
+                              setPickUnit(null);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="flex flex-col gap-2">
+                    <p className="text-base font-semibold">Piso</p>
+                    <div className="flex flex-wrap gap-2">
+                      {floors.map((item) => (
+                        <Chip
+                          key={item}
+                          active={pickFloor === item}
+                          label={item}
+                          onClick={() => {
+                            setPickFloor(item);
+                            setPickUnit(null);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <p className="text-base font-semibold">Puerta</p>
+                    <div className="flex flex-wrap gap-2">
+                      {units.map((item) => (
+                        <Chip
+                          key={item}
+                          active={pickUnit === item}
+                          label={item}
+                          onClick={() => setPickUnit(item)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  {residents === null ? (
+                    <p className="text-base text-stone-700 dark:text-stone-300">Cargando inquilinos…</p>
+                  ) : residentList.length === 0 ? (
+                    <p className="text-base text-stone-700 dark:text-stone-300">
+                      Aún no hay inquilinos. Añádelos en la sección Inquilinos.
+                    </p>
+                  ) : pickFloor && pickUnit ? (
+                    pickedResidents.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        <p className="text-base font-semibold">Elige a quién avisar</p>
+                        {pickedResidents.map((resident) => (
+                          <button
+                            key={resident.id}
+                            type="button"
+                            aria-pressed={recipientName === resident.name}
+                            onClick={() => applyResident(resident)}
+                            className={`${secondaryButtonClass} h-auto min-h-14 w-full flex-col items-start px-4 py-3 text-left ${
+                              recipientName === resident.name
+                                ? "border-emerald-700 bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-950"
+                                : ""
+                            }`}
+                          >
+                            <span>{resident.name}</span>
+                            <span className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                              {resident.phone ? formatPhoneDisplay(resident.phone) : "Sin teléfono"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-base text-stone-700 dark:text-stone-300">
+                        No hay inquilinos guardados en esta puerta.
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-base text-stone-700 dark:text-stone-300">
+                      {building.hasPortals
+                        ? "Elige portal, piso y puerta para ver a los inquilinos."
+                        : "Elige piso y puerta para ver a los inquilinos."}
+                    </p>
+                  )}
+                </>
+              ) : building === null ? (
+                <button type="button" onClick={onConfigureBuilding} className={primaryButtonClass}>
+                  Configura el condominio para elegir al inquilino
+                </button>
+              ) : null}
+            </div>
             <label className="flex flex-col gap-2 text-base font-semibold">
               Destinatario
               <input
