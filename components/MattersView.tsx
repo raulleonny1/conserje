@@ -5,6 +5,7 @@ import { MessageCircle, Package, Smartphone } from "lucide-react";
 import { DateField } from "@/components/DateField";
 import { ErrorNote } from "@/components/ErrorNote";
 import { portalLabels, unitLabels } from "@/lib/building";
+import { residentPlace, residentsAt, searchResidents } from "@/lib/residents";
 import {
   formatSpanishDateTime,
   isDateKey,
@@ -34,9 +35,10 @@ import {
   setMatterDelivered,
   subscribeBuilding,
   subscribeMatters,
+  subscribeResidents,
 } from "@/lib/tasks";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/lib/styles";
-import type { BuildingConfig, Matter, MatterItemKind, NotifyChannel } from "@/lib/types";
+import type { BuildingConfig, Matter, MatterItemKind, NotifyChannel, Resident } from "@/lib/types";
 import { useNowTime, useTodayKey } from "@/lib/useTodayKey";
 
 type PlaceKind = "vivienda" | "buzon" | "garita";
@@ -143,6 +145,8 @@ export function MattersView({
   onConfigureBuilding: () => void;
 }) {
   const [matters, setMatters] = useState<Matter[] | null>(null);
+  const [residents, setResidents] = useState<Resident[]>([]);
+  const [residentQuery, setResidentQuery] = useState("");
   const [building, setBuilding] = useState<BuildingConfig | null | undefined>(undefined);
   const [itemKind, setItemKind] = useState<MatterItemKind>("paquete");
   const [packageCode, setPackageCode] = useState("");
@@ -181,6 +185,14 @@ export function MattersView({
   }, [uid]);
 
   useEffect(() => {
+    return subscribeResidents(
+      uid,
+      (next) => setResidents(next),
+      () => setResidents([]),
+    );
+  }, [uid]);
+
+  useEffect(() => {
     return subscribeBuilding(
       uid,
       (config) => setBuilding(config),
@@ -207,6 +219,27 @@ export function MattersView({
   const visible = filter === "pendientes" ? pending : delivered;
   const savedLive = saved ? ((matters ?? []).find((item) => item.id === saved.id) ?? saved) : null;
   const waitingReplies = pending.filter((item) => item.notifiedAt && !item.replyText);
+  const placeResidents =
+    place === "vivienda" || place === "buzon"
+      ? residentsAt(residents, building?.hasPortals ? selectedPortal : null, floor, unit)
+      : [];
+  const searchedResidents = searchResidents(residents, residentQuery);
+
+  function applyResident(resident: Resident) {
+    setRecipientName(resident.name);
+    setRecipientPhone(
+      resident.phone?.startsWith("34") && resident.phone.length === 11
+        ? resident.phone.slice(2)
+        : resident.phone ?? "",
+    );
+    setPhoneOwnerName("");
+    setResidentQuery("");
+    if (place === "vivienda" || place === "buzon") {
+      setPortal(resident.portal);
+      setFloor(resident.floor);
+      setUnit(resident.unit);
+    }
+  }
 
   function resetPlace() {
     setPlace("garita");
@@ -468,6 +501,34 @@ export function MattersView({
               />
             </label>
             <label className="flex flex-col gap-2 text-base font-semibold">
+              Buscar inquilino
+              <input
+                value={residentQuery}
+                onChange={(event) => setResidentQuery(event.target.value)}
+                placeholder="Nombre, teléfono o puerta"
+                autoComplete="off"
+                className={`${inputClass} h-14`}
+              />
+            </label>
+            {searchedResidents.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                {searchedResidents.slice(0, 8).map((resident) => (
+                  <button
+                    key={resident.id}
+                    type="button"
+                    onClick={() => applyResident(resident)}
+                    className={`${secondaryButtonClass} h-auto min-h-14 w-full flex-col items-start px-4 py-3 text-left`}
+                  >
+                    <span>{resident.name}</span>
+                    <span className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                      {residentPlace(resident)}
+                      {resident.phone ? ` · ${formatPhoneDisplay(resident.phone)}` : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <label className="flex flex-col gap-2 text-base font-semibold">
               Destinatario
               <input
                 value={recipientName}
@@ -623,6 +684,30 @@ export function MattersView({
                   </>
                 ) : null}
               </div>
+            ) : null}
+            {placeResidents.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-base font-semibold">Inquilinos de esta puerta</p>
+                {placeResidents.map((resident) => (
+                  <button
+                    key={resident.id}
+                    type="button"
+                    onClick={() => applyResident(resident)}
+                    className={`${secondaryButtonClass} h-auto min-h-14 w-full flex-col items-start px-4 py-3 text-left`}
+                  >
+                    <span>{resident.name}</span>
+                    <span className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                      {resident.phone ? formatPhoneDisplay(resident.phone) : "Sin teléfono"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : place === "vivienda" || place === "buzon" ? (
+              floor && unit ? (
+                <p className="text-base text-stone-700 dark:text-stone-300">
+                  No hay inquilinos guardados en esta puerta.
+                </p>
+              ) : null
             ) : null}
             <button type="submit" disabled={busy} className={primaryButtonClass}>
               {busy ? "Guardando…" : `Guardar ${matterItemLabel(itemKind).toLowerCase()}`}

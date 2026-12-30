@@ -37,6 +37,8 @@ import {
   type MatterDraft,
   type MatterItemKind,
   type Note,
+  type Resident,
+  type ResidentDraft,
   type NotifyChannel,
   type Reminder,
   type ReminderStatus,
@@ -967,6 +969,124 @@ function asHabit(id: string, data: DocumentData): Habit {
   };
 }
 
+function asResident(id: string, data: DocumentData): Resident {
+  return {
+    id,
+    name: typeof data.name === "string" ? data.name : "",
+    phone: typeof data.phone === "string" && data.phone ? data.phone : null,
+    portal: typeof data.portal === "string" && data.portal ? data.portal : null,
+    floor: typeof data.floor === "string" ? data.floor : "",
+    unit: typeof data.unit === "string" ? data.unit : "",
+    createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
+  };
+}
+
+export function subscribeResidents(
+  uid: string,
+  onData: (residents: Resident[]) => void,
+  onError: (error: unknown) => void,
+) {
+  const { db } = getFirebaseServices();
+  return onSnapshot(
+    collection(db, "users", uid, "residents"),
+    (snap) => {
+      const residents = snap.docs
+        .filter((item) => isActive(item.data()) && inActiveWorkplace(uid, item.data()))
+        .map((item) => asResident(item.id, item.data()));
+      residents.sort((a, b) => {
+        const place = `${a.portal ?? ""} ${a.floor} ${a.unit}`.localeCompare(
+          `${b.portal ?? ""} ${b.floor} ${b.unit}`,
+          "es",
+        );
+        return place || a.name.localeCompare(b.name, "es");
+      });
+      onData(residents);
+    },
+    (error) => onError(error),
+  );
+}
+
+function cleanResidentDraft(draft: ResidentDraft) {
+  const name = draft.name.trim();
+  const floor = draft.floor.trim();
+  const unit = draft.unit.trim();
+  const portal = draft.portal?.trim() || null;
+  if (!name) throw new Error("Escribe el nombre del inquilino.");
+  if (!floor || !unit) throw new Error("Elige piso y puerta.");
+  const phone = draft.phone.trim() ? normalizePhone(draft.phone) : null;
+  if (draft.phone.trim() && !phone) {
+    throw new Error("El teléfono no es válido. Usa 9 cifras o el prefijo del país.");
+  }
+  return { name, phone, portal, floor, unit };
+}
+
+export async function addResident(uid: string, draft: ResidentDraft) {
+  const clean = cleanResidentDraft(draft);
+  const { db } = getFirebaseServices();
+  const workplaceId = await currentWorkplaceId(uid);
+  const ref = doc(collection(db, "users", uid, "residents"));
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.set(ref, {
+        workplaceId,
+        ...clean,
+        archived: false,
+        createdAt: Date.now(),
+      });
+    },
+    {
+      kind: "inquilino_guardado",
+      summary: `Inquilino guardado: ${clean.name}`,
+      date: null,
+      title: clean.name,
+      detail: [clean.portal, clean.floor, `Puerta ${clean.unit}`].filter(Boolean).join(" · "),
+      refId: ref.id,
+    },
+  );
+  return ref.id;
+}
+
+export async function updateResident(uid: string, id: string, draft: ResidentDraft) {
+  const clean = cleanResidentDraft(draft);
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "residents", id), clean);
+    },
+    {
+      kind: "inquilino_editado",
+      summary: `Inquilino actualizado: ${clean.name}`,
+      date: null,
+      title: clean.name,
+      detail: [clean.portal, clean.floor, `Puerta ${clean.unit}`].filter(Boolean).join(" · "),
+      refId: id,
+    },
+  );
+}
+
+export async function deleteResident(uid: string, resident: Resident) {
+  const { db } = getFirebaseServices();
+  await commitWithRecord(
+    uid,
+    (batch) => {
+      batch.update(doc(db, "users", uid, "residents", resident.id), {
+        archived: true,
+        archivedAt: Date.now(),
+      });
+    },
+    {
+      kind: "inquilino_quitado",
+      summary: `Inquilino quitado: ${resident.name}`,
+      date: null,
+      title: resident.name,
+      detail: null,
+      refId: resident.id,
+    },
+  );
+}
+
 export function subscribeNotes(
   uid: string,
   onData: (notes: Note[]) => void,
@@ -1606,6 +1726,7 @@ const WIPE_COLLECTIONS = [
   "incidents",
   "warnings",
   "matters",
+  "residents",
   "notes",
   "reminders",
   "habits",

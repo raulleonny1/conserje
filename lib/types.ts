@@ -1,6 +1,6 @@
 export type TimeSlot = "manana" | "tarde";
 
-export type TabId = "hoy" | "rutinas" | "apuntes" | "guias" | "asuntos" | "incidencias";
+export type TabId = "hoy" | "rutinas" | "apuntes" | "guias" | "asuntos" | "inquilinos" | "incidencias";
 
 export type ReminderStatus = "pendiente" | "hecho" | "no";
 
@@ -86,6 +86,24 @@ export type Matter = {
   replyText: string | null;
   replyAt: number | null;
   createdAt: number;
+};
+
+export type Resident = {
+  id: string;
+  name: string;
+  phone: string | null;
+  portal: string | null;
+  floor: string;
+  unit: string;
+  createdAt: number;
+};
+
+export type ResidentDraft = {
+  name: string;
+  phone: string;
+  portal: string | null;
+  floor: string;
+  unit: string;
 };
 
 export type MatterDraft = {
